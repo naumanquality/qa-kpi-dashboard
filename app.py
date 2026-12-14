@@ -724,9 +724,11 @@ def _seed_admin():
     db.session.commit()
 
 
+# 🔧 VERCEL PATCH: Add top-level app instance for Vercel detection
+app = create_app()
+
 if __name__ == "__main__":
     print("Starting QA KPI Dashboard...")
-    app = create_app()
     print("App built successfully!")
     print("Starting server on http://127.0.0.1:5000")
     print("Press CTRL+C to stop")
