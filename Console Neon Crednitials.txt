@@ -1,0 +1,10 @@
+npm i -g neon@latest && neon login
+
+
+
+neon init -y --org-id org-little-violet-12727731 --project-id plain-pine-51355273 --branch production --services postgres
+
+
+
+neon deploy
+

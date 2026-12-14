@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:12px;">
+    <h2 style="margin:0;">📝 Register New KPI</h2>
+    <a href="{{ url_for('main.export_kpi_register') }}" style="text-decoration:none;">
+      <button style="background:#27ae60;">⬇ Export All KPIs</button>
+    </a>
+  </div>
+
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <div class="row">
+      <div>
+        <label>KPI Number</label>
+        <div style="display:flex; align-items:center;">
+          <span style="background:#eef2f7; padding:9px 12px; border:1px solid var(--line); border-right:0; border-radius:8px 0 0 8px; font-weight:bold; color:var(--navy);">KPI-</span>
+          <input name="kpi_id" type="number" min="1" required placeholder="e.g. 1" value="{{ next_kpi_num }}" style="border-radius:0 8px 8px 0; width:100px;">
+        </div>
+      </div>
+      <div>
+        <label>Type</label>
+        <select name="kpi_type" required onchange="toggleCategory(this.value, 'categorySelect')">
+          <option value="">— Select —</option>
+          <option value="Clinical">Clinical</option>
+          <option value="Non-Clinical">Non-Clinical</option>
+        </select>
+      </div>
+      <div>
+        <label>KPI Category</label>
+        <select name="category" id="categorySelect" required>
+          <option value="">— Select Type First —</option>
+        </select>
+      </div>
+      <div>
+        <label>Department / Area</label>
+        <select name="department" id="deptSelect" required onchange="checkNewDept()" style="width: 100%;">
+          <option value="">— Select Existing —</option>
+          <option value="NEW_DEPT" style="font-weight:bold; color:#27ae60;">➕ Add New Department...</option>
+          {% for d in depts if d != "NEW_DEPT" %}
+            <option value="{{ d }}">{{ d }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="new_department_name" id="newDeptInput" placeholder="Type new department name..." style="display:none; margin-top:5px; border-color:#27ae60; width: 100%;">
+      </div>
+    </div>
+    <div class="row">
+      <div style="flex: 1; min-width: 300px;"><label>KPI Description</label><input name="description" required placeholder="e.g. Percentage of patients seen within 30 mins"></div>
+      <div><label>Required Threshold</label><input name="threshold" required placeholder="e.g. ≥ 90%"></div>
+      <button type="submit">➕ Register KPI</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>📋 Registered KPI Master List</h2>
+  <div class="scroll">
+    <table>
+      <tr><th>KPI ID</th><th>Type</th><th>Category</th><th>Department</th><th>Description</th><th>Threshold</th><th>Action</th></tr>
+      {% for k in registered %}
+      <tr>
+        <td><b>{{ k.kpi_id }}</b></td>
+        <td>{{ k.kpi_type }}</td>
+        <td>{{ k.category }}</td>
+        <td>{{ k.department }}</td>
+        <td style="white-space:normal;">{{ k.description }}</td>
+        <td>{{ k.threshold }}</td>
+        <td>
+          <button type="button" onclick="openEditModal({{ k.id }}, '{{ k.kpi_id }}', '{{ k.kpi_type }}', '{{ k.category }}', '{{ k.department }}', '{{ k.description | replace("'", "\\'") }}', '{{ k.threshold }}')" style="background:#3498db; padding:4px 8px; font-size:11px; margin-right:4px;">Edit</button>
+          
+          <form method="post" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete KPI {{ k.kpi_id }}?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="kpi_db_id" value="{{ k.id }}">
+            <button type="submit" class="danger" style="padding:4px 8px; font-size:11px;">Del</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty">No KPIs registered yet.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+
+<!-- EDIT MODAL -->
+<div id="editModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999; justify-content:center; align-items:center;">
+  <div style="background:white; padding:25px; border-radius:12px; width:90%; max-width:800px; max-height:90vh; overflow-y:auto;">
+    <h3 style="margin-top:0; color:var(--navy);">✏️ Edit KPI</h3>
+    <form method="post" id="editForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="edit">
+      <input type="hidden" name="kpi_db_id" id="edit_db_id">
+      
+      <div class="row">
+        <div style="flex:1;">
+          <label>KPI Number</label>
+          <div style="display:flex; align-items:center;">
+            <span style="background:#eef2f7; padding:9px 12px; border:1px solid var(--line); border-right:0; border-radius:8px 0 0 8px; font-weight:bold; color:var(--navy);">KPI-</span>
+            <input name="kpi_id" id="edit_kpi_id" type="number" min="1" required style="border-radius:0 8px 8px 0; width:100px;">
+          </div>
+        </div>
+        <div style="flex:1;">
+          <label>Type</label>
+          <select name="kpi_type" id="edit_kpi_type" required onchange="toggleCategory(this.value, 'edit_category')">
+            <option value="Clinical">Clinical</option>
+            <option value="Non-Clinical">Non-Clinical</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="row">
+        <div style="flex:1;">
+          <label>Category</label>
+          <select name="category" id="edit_category" required></select>
+        </div>
+        <div style="flex:1;">
+          <label>Department</label>
+          <select name="department" id="edit_department" required onchange="checkEditNewDept()" style="width: 100%;">
+            <option value="NEW_DEPT" style="font-weight:bold; color:#27ae60;">➕ Add New Department...</option>
+            {% for d in depts if d != "NEW_DEPT" %}
+              <option value="{{ d }}">{{ d }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="new_department_name" id="edit_newDeptInput" placeholder="Type new department name..." style="display:none; margin-top:5px; border-color:#27ae60; width: 100%;">
+        </div>
+      </div>
+
+      <div class="row">
+        <div style="flex:1;"><label>Description</label><input name="description" id="edit_description" required></div>
+        <div><label>Threshold</label><input name="threshold" id="edit_threshold" required></div>
+      </div>
+      
+      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:20px;">
+        <button type="button" onclick="closeEditModal()" style="background:#7f8c8d;">Cancel</button>
+        <button type="submit" style="background:#27ae60;">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const categories = {
+  "Clinical": [
+    "1. General Clinical KPIs",
+    "2. Common KPIs – Medicine & Allied",
+    "3. Dept-Specific – Medicine & Allied",
+    "4. Common KPIs – Surgical & Allied",
+    "5. Dept-Specific – Surgical & Allied"
+  ],
+  "Non-Clinical": [
+    "Administrative", "Logistics", "HR/Paramedics", "IT/HMS", "Quality Assurance", "Other"
+  ]
+};
+
+function toggleCategory(type, targetId) {
+  const sel = document.getElementById(targetId);
+  sel.innerHTML = '<option value="">— Select Category —</option>';
+  if (categories[type]) {
+    categories[type].forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      sel.appendChild(opt);
+    });
+  }
+}
+
+function checkNewDept() {
+  const sel = document.getElementById('deptSelect');
+  const input = document.getElementById('newDeptInput');
+  if (sel.value === 'NEW_DEPT') {
+    input.style.display = 'block';
+    input.required = true;
+    input.focus();
+  } else {
+    input.style.display = 'none';
+    input.required = false;
+    input.value = '';
+  }
+}
+
+function checkEditNewDept() {
+  const sel = document.getElementById('edit_department');
+  const input = document.getElementById('edit_newDeptInput');
+  if (sel.value === 'NEW_DEPT') {
+    input.style.display = 'block';
+    input.required = true;
+    input.focus();
+  } else {
+    input.style.display = 'none';
+    input.required = false;
+    input.value = '';
+  }
+}
+
+function openEditModal(id, kpi_id, type, category, dept, desc, thresh) {
+  document.getElementById('edit_db_id').value = id;
+  
+  let numOnly = kpi_id.toUpperCase().replace("KPI-", "").replace("KPI", "").trim();
+  document.getElementById('edit_kpi_id').value = numOnly;
+  
+  document.getElementById('edit_kpi_type').value = type;
+  toggleCategory(type, 'edit_category');
+  setTimeout(() => { document.getElementById('edit_category').value = category; }, 10);
+  
+  document.getElementById('edit_department').value = dept;
+  document.getElementById('edit_description').value = desc;
+  document.getElementById('edit_threshold').value = thresh;
+  
+  document.getElementById('editModal').style.display = 'flex';
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').style.display = 'none';
+}
+</script>
+{% endblock %}

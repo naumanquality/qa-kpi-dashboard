@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<!-- Load Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  .dept-link {
+    color: #2980b9;
+    font-weight: bold;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .dept-link:hover { color: #1abc9c; }
+  
+  /* Modal Styles */
+  .modal {
+    display: none; position: fixed; z-index: 1000; left: 0; top: 0;
+    width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);
+  }
+  .modal-content {
+    background-color: #fff; margin: 10% auto; padding: 20px;
+    border-radius: 8px; width: 70%; max-width: 800px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+  }
+  .close-btn {
+    color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer;
+  }
+  .close-btn:hover { color: #000; }
+</style>
+
+<section class="panel">
+  <h2>📈 Assistant Director Quality Control Dashboard</h2>
+  <p class="note">Data submitted in a month reports the <b>previous month's</b> KPIs
+    (e.g. Nov submissions appear under Oct).</p>
+
+  <div class="tiles">
+    <div class="tile"><div class="n">{{ tiles.tracked }}</div><div class="t">Departments Tracked</div></div>
+    <div class="tile"><div class="n">{{ tiles.received }}</div><div class="t">Reports Received ({{ year }})</div></div>
+    <div class="tile"><div class="n">{{ tiles.avg }}</div><div class="t">Average Score / 3</div></div>
+    <div class="tile"><div class="n">{{ tiles.ontime_pct }}%</div><div class="t">Submitted by 9th</div></div>
+  </div>
+
+  <form method="get" class="filters">
+    <div><label>Reporting Year</label>
+      <select name="year" onchange="this.form.submit()">
+        {% for y in years %}<option value="{{ y }}" {% if y==year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+    </div>
+  </form>
+
+  <div class="scroll">
+    <table>
+      <tr>
+        <th>Department</th><th>Focal Person</th>
+        {% for m in MONTHS %}<th>{{ m }}</th>{% endfor %}
+      </tr>
+      {% for d in depts %}
+      <tr>
+        <!-- Made Department Clickable -->
+        <td>
+          <span class="dept-link" onclick="showTrend('{{ d }}')">
+            {{ d }} 📊
+          </span>
+        </td>
+        <td>{{ (roster[d] or [''])[0] }}</td>
+        {% for m in range(1,13) %}
+          {% set c = cell.get((d, m)) %}
+          {% if c %}
+            <td class="cell" style="background:{{ GRADES[c.score].color }};color:{{ '#000' if GRADES[c.score].color=='#f1c40f' else '#fff' }}">
+              {{ c.date.day }} {{ MONTHS[c.date.month-1] }}<br>{{ c.time }}<br>Score {{ c.score }}
+            </td>
+          {% elif today_rep == (year, m) %}
+            <td class="pend">Pending</td>
+          {% else %}
+            <td class="none">–</td>
+          {% endif %}
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td colspan="2"><b>Reports / Avg Score</b></td>
+        {% for s in month_stats %}
+          <td style="text-align:center"><b>{{ s.n }}</b> / {{ s.avg }}</td>
+        {% endfor %}
+      </tr>
+    </table>
+  </div>
+</section>
+
+<!-- The Modal for the Chart -->
+<div id="trendModal" class="modal">
+  <div class="modal-content">
+    <span class="close-btn" onclick="closeModal()">&times;</span>
+    <h3 id="modalTitle" style="margin-top: 0;">Department Trend</h3>
+    <canvas id="trendChart" width="400" height="200"></canvas>
+  </div>
+</div>
+
+<script>
+  // Get data from Flask
+  const chartData = {{ chart_data | tojson | safe }};
+  const monthLabels = {{ MONTHS | tojson | safe }};
+  let myChart = null;
+
+  function showTrend(deptName) {
+    document.getElementById('trendModal').style.display = 'block';
+    document.getElementById('modalTitle').innerText = deptName + ' - Score Trend (' + {{ year }} + ')';
+
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    
+    // Destroy existing chart if it exists to prevent overlapping
+    if (myChart) { myChart.destroy(); }
+
+    myChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: monthLabels,
+        datasets: [{
+          label: 'Score / 3',
+          data: chartData[deptName] || [],
+          borderColor: '#2980b9',
+          backgroundColor: 'rgba(41, 128, 185, 0.2)',
+          borderWidth: 3,
+          pointBackgroundColor: '#e74c3c',
+          pointRadius: 5,
+          fill: true,
+          spanGaps: true // Connects lines over months with no data
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: {
+            beginAtZero: true,
+            max: 3,
+            ticks: { stepSize: 1 }
+          }
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: function(context) {
+                return context.parsed.y === null ? 'No Data' : 'Score: ' + context.parsed.y;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function closeModal() {
+    document.getElementById('trendModal').style.display = 'none';
+  }
+
+  // Close modal if user clicks outside the box
+  window.onclick = function(event) {
+    const modal = document.getElementById('trendModal');
+    if (event.target == modal) { closeModal(); }
+  }
+</script>
+{% endblock %}

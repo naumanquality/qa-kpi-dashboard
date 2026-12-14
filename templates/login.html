@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon1.ico') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login – CMH QA KPI</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="login-body">
+
+<div class="login-card">
+  <img src="{{ url_for('static', filename='logo.png') }}" alt="AMC Logo" class="login-logo-img">
+  <h1>CMH Rawalpindi</h1>
+  <h2>Quality Assurance · KPI Dashboard</h2>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash {{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username</label>
+    <input name="username" required autofocus placeholder="e.g. director.qa">
+
+    <label>Password</label>
+    <input name="password" type="password" required placeholder="••••••••">
+
+    <div class="row">
+      <label class="chk"><input type="checkbox" name="remember"> Remember me</label>
+    </div>
+
+    <button type="submit">Log In</button>
+  </form>
+
+  <p class="demo-note">
+    Demo logins: <code>director.qa</code> · <code>ad.qa</code> · <code>ad.qc</code>
+    · <code>analyst</code> · <code>fp.eye</code><br>
+    Password: <code>ChangeMe!2026</code>
+  </p>
+</div>
+
+</body>
+</html>

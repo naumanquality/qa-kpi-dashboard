@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h2>🏥 Manage Departments</h2>
+
+  <form method="post" class="filters">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <div><label>Department</label><input name="name" required placeholder="e.g. Urology"></div>
+    <div><label>Focal Person</label><input name="officer" required placeholder="e.g. Maj Name"></div>
+    <button type="submit">➕ Add Department</button>
+  </form>
+
+  <div class="scroll">
+    <table>
+      <tr><th>#</th><th>Department</th><th>Focal Person</th><th>Action</th></tr>
+      {% for r in rows %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ r.name }}</td>
+        <td>{{ r.officer }}</td>
+        <td>
+          <form method="post" style="display:inline" onsubmit="return confirm('Remove {{ r.name }}?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="name" value="{{ r.name }}">
+            <button class="danger" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endblock %}

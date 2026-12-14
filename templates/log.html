@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:12px;">
+    <h2 style="margin:0;">📋 Live KPI Log</h2>
+    <a href="{{ url_for('main.export_submission_logs', start=start, end=end) }}" style="text-decoration:none;">
+      <button style="background:#27ae60;">⬇ Export Filtered Logs</button>
+    </a>
+  </div>
+
+  <form method="get" class="filters">
+    <div><label>Start Date</label><input type="date" name="start" value="{{ start }}"></div>
+    <div><label>End Date</label><input type="date" name="end" value="{{ end }}"></div>
+    <button type="submit">Apply Filter</button>
+  </form>
+
+  <div class="scroll">
+    <table>
+      <tr>
+        <th>#</th><th>Department</th><th>Focal Person</th><th>Date</th><th>Time</th>
+        <th>Score</th><th>Grade</th><th>Band</th><th>Action</th><th>Submitted By</th>
+      </tr>
+      {% for l in rows %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ l.department }}</td>
+          <td>{{ l.officer }}</td>
+          <td>{{ l.date }}</td>
+          <td>{{ l.time }}</td>
+          <td><span class="pill" style="background:{{ GRADES[l.score].color }};color:{{ '#000' if GRADES[l.score].color=='#f1c40f' else '#fff' }}">{{ l.score }}</span></td>
+          <td>{{ l.grade_label }}</td>
+          <td>{{ l.band }}</td>
+          <td style="white-space:normal;min-width:260px">{{ l.action }}</td>
+          <td>{{ l.submitted_by or '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="10" class="empty">No records for this range.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endblock %}

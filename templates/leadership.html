@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% block content %}
+<!-- Load Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  /* Custom Executive Dashboard Styling */
+  .exec-header {
+    background: linear-gradient(135deg, #1F497D, #163a63);
+    color: white; padding: 20px; border-radius: 12px; margin-bottom: 20px;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 16px;
+  }
+  .exec-header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
+  .exec-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.85; }
+
+  /* Month selector */
+  .month-form { margin: 0 0 10px 0; text-align: right; }
+  .month-form label {
+    display: block; color: #fff; font-size: 11px; letter-spacing: .5px;
+    text-transform: uppercase; margin-bottom: 4px; font-weight: 600; opacity: .85;
+  }
+  .month-form select {
+    min-width: 200px; padding: 9px 12px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.45);
+    background: rgba(255,255,255,.15); color: #fff;
+    font-weight: 700; font-size: 14px; cursor: pointer;
+    outline: none;
+  }
+  .month-form select:hover { background: rgba(255,255,255,.25); }
+  .month-form select:focus { border-color: #e8c766; }
+  .month-form select option { color: #1d2733; background: #ffffff; }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 15px; margin-bottom: 20px;
+  }
+  .kpi-card {
+    background: white; padding: 15px; border-radius: 10px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-left: 5px solid #1F497D;
+    text-align: center;
+  }
+  .kpi-card.green { border-left-color: #27ae60; }
+  .kpi-card.red { border-left-color: #e74c3c; }
+  .kpi-card.orange { border-left-color: #f39c12; }
+  .kpi-card.grey { border-left-color: #7f8c8d; }
+
+  .kpi-card .value { font-size: 28px; font-weight: bold; color: #1F497D; margin-bottom: 5px; }
+  .kpi-card .label { font-size: 12px; color: #6b7a8c; font-weight: 600; text-transform: uppercase; }
+
+  .chart-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;
+  }
+  @media(max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } }
+
+  .chart-box {
+    background: white; padding: 15px; border-radius: 10px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+  }
+  .chart-box h3 { margin-top: 0; color: #1F497D; font-size: 16px; border-bottom: 2px solid #eef2f7; padding-bottom: 10px; }
+
+  .attention-panel {
+    background: #fff3cd; border: 1px solid #ffeeba; border-radius: 10px; padding: 15px; margin-bottom: 20px;
+  }
+  .attention-panel h3 { color: #856404; margin-top: 0; }
+
+  .table-executive th { background: #1F497D; color: white; }
+
+  /* Empty-state banner when the selected month has no data */
+  .empty-month-banner {
+    background: #d6eaf8; border: 1px solid #85c1e9; color: #1b4f72;
+    padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; font-size: 14px;
+  }
+  .empty-month-banner b { color: #154360; }
+</style>
+
+<!-- Header -->
+<div class="exec-header">
+  <div>
+    <h1>EXECUTIVE KPI MONTHLY SUMMARY</h1>
+    <p>{{ sel_label }} &nbsp;|&nbsp; Clinical &amp; Non-Clinical Performance Monitoring | CMH Rawalpindi</p>
+  </div>
+  <div style="text-align: right; font-size: 13px;">
+    <form method="get" action="{{ url_for('main.leadership_dashboard') }}" class="month-form">
+      <label for="monthSelect">Reporting Month</label>
+      <select id="monthSelect" name="month" onchange="this.form.submit()">
+        {% for m in available_months %}
+          <option value="{{ m }}" {% if m == sel_month %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <div>Prepared by: <b>Quality Assurance Dept</b></div>
+    <div>Date: {{ today_iso }}</div>
+  </div>
+</div>
+
+<!-- Empty-month notice: shown only if nothing has been submitted for the selected month -->
+{% if pending == total and total > 0 %}
+<div class="empty-month-banner">
+  📭 <b>No KPI results recorded for {{ sel_label }} yet.</b>
+  All {{ total }} KPIs are showing as <b>Pending</b>. Use the dropdown above to view a previous month,
+  or visit <a href="{{ url_for('main.kpi_tracker', month=sel_month) }}">KPI Tracker</a> to enter data.
+</div>
+{% endif %}
+
+<!-- Top Level KPI Cards -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="value">{{ total }}</div>
+    <div class="label">Total KPIs</div>
+  </div>
+  <div class="kpi-card">
+    <div class="value">{{ clinical }}</div>
+    <div class="label">Clinical</div>
+  </div>
+  <div class="kpi-card">
+    <div class="value">{{ non_clinical }}</div>
+    <div class="label">Non-Clinical</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="value">{{ achieved }}</div>
+    <div class="label">Achieved</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="value">{{ below }}</div>
+    <div class="label">Below Target</div>
+  </div>
+  <div class="kpi-card grey">
+    <div class="value">{{ pending }}</div>
+    <div class="label">Data Pending</div>
+  </div>
+  <div class="kpi-card" style="border-left-color: #8e44ad;">
+    <div class="value">{{ completeness }}%</div>
+    <div class="label">Completeness</div>
+  </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="chart-grid">
+  <div class="chart-box">
+    <h3>A. Overall KPI Status Distribution — {{ sel_label }}</h3>
+    <div style="height: 250px; display: flex; justify-content: center;">
+      <canvas id="statusChart"></canvas>
+    </div>
+  </div>
+  <div class="chart-box">
+    <h3>B. Clinical vs Non-Clinical Performance</h3>
+    <div style="height: 250px;">
+      <canvas id="compareChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="chart-grid">
+  <div class="chart-box">
+    <h3>C. Category Performance (Achieved vs Total)</h3>
+    <div style="height: 250px;">
+      <canvas id="categoryChart"></canvas>
+    </div>
+  </div>
+  <div class="chart-box">
+    <h3>D. Reporting Completeness</h3>
+    <div style="height: 250px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+      <div style="font-size: 48px; font-weight: bold; color: #1F497D;">{{ completeness }}%</div>
+      <div style="color: #6b7a8c; font-size: 14px; margin-top: 10px;">
+        {{ total - pending }} out of {{ total }} KPIs reported
+      </div>
+      <div style="width: 80%; height: 20px; background: #eef2f7; border-radius: 10px; margin-top: 20px; overflow: hidden;">
+        <div style="width: {{ completeness }}%; height: 100%; background: #27ae60;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Areas Requiring Attention -->
+<div class="attention-panel">
+  <h3>⚠️ AREAS REQUIRING COMMAND ATTENTION — {{ sel_label }}</h3>
+  <p style="font-size: 13px; color: #856404; margin-top: -5px;">
+    The following KPIs are below the threshold. The department will initiate a formal CPA plan,
+    which will be reviewed by the QA/Comdt/CO
+  </p>
+
+  <div class="scroll" style="max-height: 300px; background: white;">
+    <table class="table-executive">
+      <tr>
+        <th>KPI ID</th><th>Department</th><th>Description</th><th>Threshold</th><th>Result</th><th>Status</th>
+      </tr>
+      {% for ex in exceptions %}
+      <tr>
+        <td><b>{{ ex.kpi.kpi_id }}</b></td>
+        <td>{{ ex.kpi.department }}</td>
+        <td style="white-space: normal;">{{ ex.kpi.description }}</td>
+        <td>{{ ex.kpi.threshold }}</td>
+        <td><b>{{ ex.res.result_value or 'N/A' }}</b></td>
+        <td>
+          <span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% elif ex.res.status == 'Above Threshold' %}#f39c12{% else %}#3498db{% endif %}; color: white;">
+            {{ ex.res.status }}
+          </span>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="6" style="text-align:center; color:#27ae60; font-weight:bold;">
+          ✅ No exceptions for {{ sel_label }} — all reported KPIs are meeting thresholds.
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<!-- JavaScript for Charts -->
+<script>
+  // Chart 1: Status Doughnut
+  new Chart(document.getElementById('statusChart'), {
+    type: 'doughnut',
+    data: {
+      labels: {{ status_data.labels | tojson }},
+      datasets: [{
+        data: {{ status_data.data | tojson }},
+        backgroundColor: {{ status_data.colors | tojson }},
+        borderWidth: 1
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+  });
+
+  // Chart 2: Clinical vs Non-Clinical Bar
+  new Chart(document.getElementById('compareChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Clinical', 'Non-Clinical'],
+      datasets: [
+        { label: 'Total', data: [{{ compare_data.clinical.total }}, {{ compare_data.non_clinical.total }}], backgroundColor: '#1F497D' },
+        { label: 'Achieved', data: [{{ compare_data.clinical.achieved }}, {{ compare_data.non_clinical.achieved }}], backgroundColor: '#27ae60' }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  // Chart 3: Category Horizontal Bar
+  new Chart(document.getElementById('categoryChart'), {
+    type: 'bar',
+    data: {
+      labels: {{ categories.keys() | list | tojson }},
+      datasets: [
+        { label: 'Total KPIs', data: {{ categories.values() | map(attribute='total') | list | tojson }}, backgroundColor: '#d9e1ea' },
+        { label: 'Achieved', data: {{ categories.values() | map(attribute='achieved') | list | tojson }}, backgroundColor: '#27ae60' }
+      ]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      scales: { x: { beginAtZero: true } }
+    }
+  });
+</script>
+
+<!-- Detailed KPI Register with Search -->
+<div class="chart-box" style="margin-top: 20px;">
+  <h3>📋 Detailed KPI Register — {{ sel_label }} (Search &amp; Filter)</h3>
+  <input type="text" id="kpiSearch" onkeyup="filterTable()" placeholder="🔍 Search by KPI ID, Department, or Description..." style="width: 100%; margin-bottom: 15px; padding: 10px;">
+
+  <div class="scroll" style="max-height: 400px;">
+    <table id="kpiTable">
+      <tr>
+        <th>KPI ID</th><th>Type</th><th>Category</th><th>Department</th><th>Description</th><th>Threshold</th><th>Result</th><th>Status</th>
+      </tr>
+      {% for k in kpis %}
+      {% set r = results.get(k.id) %}
+      <tr>
+        <td><b>{{ k.kpi_id }}</b></td>
+        <td>{{ k.kpi_type }}</td>
+        <td>{{ k.category }}</td>
+        <td>{{ k.department }}</td>
+        <td style="white-space: normal;">{{ k.description }}</td>
+        <td>{{ k.threshold }}</td>
+        <td>{{ r.result_value if r else '—' }}</td>
+        <td>
+          {% if r %}
+            <span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% elif r.status == 'Above Threshold' %}#f39c12{% else %}#7f8c8d{% endif %}; color: white;">
+              {{ r.status }}
+            </span>
+          {% else %}
+            <span class="pill" style="background:#7f8c8d; color: white;">Pending</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<script>
+  // Simple Table Filter
+  function filterTable() {
+    const input = document.getElementById("kpiSearch");
+    const filter = input.value.toLowerCase();
+    const table = document.getElementById("kpiTable");
+    const trs = table.getElementsByTagName("tr");
+
+    for (let i = 1; i < trs.length; i++) { // Skip header
+      const txtValue = trs[i].textContent || trs[i].innerText;
+      trs[i].style.display = txtValue.toLowerCase().indexOf(filter) > -1 ? "" : "none";
+    }
+  }
+</script>
+
+{% endblock %}

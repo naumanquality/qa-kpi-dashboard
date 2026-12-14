@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h2>👤 My Profile</h2>
+  <div class="profile-wrap">
+    <div class="avatar-big">
+      {% if current_user.profile_image %}
+        <img src="{{ url_for('static', filename='uploads/profiles/' + current_user.profile_image) }}?v={{ current_user.id }}">
+      {% else %}
+        <span>{{ current_user.full_name[0]|upper }}</span>
+      {% endif %}
+    </div>
+    <div>
+      <p><strong>Name:</strong> {{ current_user.full_name }}</p>
+      <p><strong>Username:</strong> {{ current_user.username }}</p>
+      <p><strong>Role:</strong> {{ current_user.role }}</p>
+      {% if current_user.department %}<p><strong>Department:</strong> {{ current_user.department }}</p>{% endif %}
+      <p><strong>Access:</strong>
+        {% if current_user.has_full_access %}<span class="pill" style="background:#27ae60">Full Access</span>
+        {% else %}<span class="pill" style="background:#7f8c8d">View Only</span>{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <h3>Change Profile Photo</h3>
+  <p class="note">Upload a JPG or PNG (max 4MB). It will be cropped to a square automatically.</p>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" name="photo" accept="image/png, image/jpeg" required>
+    <button type="submit">Upload Photo</button>
+  </form>
+</section>
+{% endblock %}

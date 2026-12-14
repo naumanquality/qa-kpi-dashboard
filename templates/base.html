@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon1.ico') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMH Rawalpindi – QA KPI Dashboard</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="{{ url_for('static', filename='logo.png') }}" alt="AMC Logo" class="emblem-img">
+    <div>
+      <h1>CMH Rawalpindi – Quality Assurance</h1>
+      <p>KPI Submission &amp; Grading Dashboard</p>
+    </div>
+  </div>
+
+  <nav class="mainnav">
+    <a href="{{ url_for('main.executive') }}">📈 Executive</a>
+    <a href="{{ url_for('main.leadership_dashboard') }}">📊 Leadership</a>
+    {% if current_user.has_full_access %}
+      <a href="{{ url_for('main.kpi_register') }}">📝 KPI Register</a>
+    {% endif %}
+    <a href="{{ url_for('main.kpi_tracker') }}">📋 KPI Tracker</a>
+    <a href="{{ url_for('main.upload') }}">📤 Upload Log</a>
+    <a href="{{ url_for('main.log_view') }}">🕒 Submission Log</a>
+    {% if current_user.has_full_access %}
+      <a href="{{ url_for('main.departments') }}">🏥 Departments</a>
+      <a href="{{ url_for('main.export_excel') }}">⬇ Excel</a>
+    {% endif %}
+  </nav>
+
+  <div class="userbox">
+    <a href="{{ url_for('auth.profile') }}" class="avatar">
+      {% if current_user.profile_image %}
+        <img src="{{ url_for('static', filename='uploads/profiles/' + current_user.profile_image) }}?v={{ current_user.id }}" alt="avatar">
+      {% else %}
+        <span>{{ current_user.full_name[0]|upper }}</span>
+      {% endif %}
+    </a>
+    <div>
+      <div class="uname">{{ current_user.full_name }}</div>
+      <div class="urole">{{ current_user.role }}</div>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="logout">Logout</a>
+  </div>
+</header>
+
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash {{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="foot">© CMH Rawalpindi – QA Department · KPI Dashboard</footer>
+</body>
+</html>

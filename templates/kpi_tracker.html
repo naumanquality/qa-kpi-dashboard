@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:12px;">
+    <h2 style="margin:0;">📊 Monthly KPI Results Log</h2>
+    <a href="{{ url_for('main.export_kpi_tracker', month=sel_month, department=sel_dept) }}" style="text-decoration:none;">
+      <button style="background:#27ae60;">⬇ Export This View</button>
+    </a>
+  </div>
+  
+  <form method="get" class="filters">
+    <div><label>Select Month</label><input type="month" name="month" value="{{ sel_month }}"></div>
+    {% if current_user.role != 'Focal Person' %}
+    <div>
+      <label>Filter Department</label>
+      <select name="department" onchange="this.form.submit()">
+        <option value="All">All Departments</option>
+        {% for d in depts %}<option value="{{ d }}" {% if d==sel_dept %}selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <button type="submit">Load Results</button>
+  </form>
+
+  <div class="scroll">
+    <table>
+      <tr>
+        <th>KPI ID</th><th>Department</th><th>Description</th><th>Threshold</th>
+        <th style="min-width: 200px;">Result Achieved</th><th>Status</th><th>Data Source</th><th>Action</th>
+      </tr>
+      {% for k in kpis %}
+      {% set r = results.get(k.id) %}
+      <tr>
+        <td><b>{{ k.kpi_id }}</b></td>
+        <td>{{ k.department }}</td>
+        <td style="white-space:normal; max-width: 300px;">{{ k.description }}</td>
+        <td>{{ k.threshold }}</td>
+        
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="kpi_id" value="{{ k.id }}">
+          
+          <td><input name="result_value" value="{{ r.result_value if r else '' }}" placeholder="Enter result..." style="min-width:100px; width:100%;"></td>
+          <td>
+            <select name="status" required style="min-width:130px;">
+              {% set statuses = ['Achieved', 'Below Threshold', 'Above Threshold', 'Data Pending', 'Not Applicable', 'Under Review'] %}
+              {% for s in statuses %}
+                <option value="{{ s }}" {% if r and r.status==s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td>
+            <select name="data_source" required>
+              <option value="Manual" {% if r and r.data_source=='Manual' %}selected{% endif %}>Manual</option>
+              <option value="HMS" {% if r and r.data_source=='HMS' %}selected{% endif %}>HMS</option>
+            </select>
+          </td>
+          <td><button type="submit" style="padding:6px 10px; font-size:12px;">Save</button></td>
+        </form>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty">No KPIs found for this selection.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endblock %}

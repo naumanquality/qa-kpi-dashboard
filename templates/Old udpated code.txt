@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h2>📤 Upload KPI Entry</h2>
+  
+  <!-- Changed method to GET so the page reloads when the date changes to show new submissions -->
+  <form method="GET" id="dateForm" style="margin-bottom: 15px;">
+    <label>Check Submissions for Date:</label>
+    <input type="date" name="date" value="{{ selected_date }}" onchange="this.form.submit()">
+  </form>
+
+  <form method="POST" id="uploadForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="row">
+      <div>
+        <label>Department</label>
+        <select name="dept" id="dept" required onchange="fillOfficer()">
+          <option value="">— Select —</option>
+          {% for d, officers in roster.items() %}
+            <!-- Check if the department is in the submitted list -->
+            {% if d in submitted_depts %}
+              <option value="{{ d }}" data-officers="{{ officers|join('||') }}" style="color: green; font-weight: bold;">
+                {{ d }} ✅ (Submitted)
+              </option>
+            {% else %}
+              <option value="{{ d }}" data-officers="{{ officers|join('||') }}">
+                {{ d }}
+              </option>
+            {% endif %}
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Focal Person</label>
+        <select name="officer" id="officer" required></select>
+      </div>
+      <div>
+        <label>Date</label>
+        <input type="date" name="date" id="sDate" value="{{ today_iso }}" required>
+      </div>
+      <div>
+        <label>Time</label>
+        <input type="time" name="time" id="sTime" required>
+      </div>
+      <button type="submit">Submit Entry</button>
+    </div>
+  </form>
+
+  <div class="preview" id="prev">Select date &amp; time to see auto-grade.</div>
+</section>
+
+<script>
+function fillOfficer() {
+  const d = document.getElementById('dept');
+  const off = document.getElementById('officer');
+  off.innerHTML = '';
+  const selected = d.options[d.selectedIndex];
+  if (!selected || !selected.dataset.officers) { off.innerHTML = '<option value="">— Select Department first —</option>'; return; }
+  selected.dataset.officers.split('||').forEach(name => {
+    const o = document.createElement('option'); o.textContent = name; off.appendChild(o);
+  });
+}
+function updatePreview() {
+  const d = document.getElementById('sDate').value;
+  const t = document.getElementById('sTime').value;
+  if (!d || !t) return;
+  const day = parseInt(d.split('-')[2], 10);
+  let score = 0, label = 'Unsatisfactory', color = '#e74c3c';
+  if (day >= 1 && day <= 4) { score=3; label='Excellent'; color='#27ae60'; }
+  else if (day >= 5 && day <= 7) { score=2; label='Good'; color='#f1c40f'; }
+  else if (day >= 8 && day <= 9) { score=1; label='Satisfactory'; color='#e67e22'; }
+  document.getElementById('prev').innerHTML =
+    `Auto grade: <span class="pill" style="background:${color};color:${color==='#f1c40f'?'#000':'#fff'}">${score} – ${label}</span>`;
+}
+document.getElementById('sDate').addEventListener('change', updatePreview);
+document.getElementById('sTime').addEventListener('change', updatePreview);
+const now = new Date();
+document.getElementById('sTime').value = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+updatePreview();
+</script>
+{% endblock %}

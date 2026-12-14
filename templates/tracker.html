@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:12px;">
+    <h2 style="margin:0;">🕒 Submission Tracker</h2>
+    <a href="{{ url_for('main.export_submission_logs', start=start, end=end) }}" style="text-decoration:none;">
+      <button style="background:#27ae60;">⬇ Export Tracker Logs</button>
+    </a>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="n">{{ tiles.total }}</div><div class="t">Total Departments</div></div>
+    <div class="tile"><div class="n">{{ tiles.done }}</div><div class="t">Submitted</div></div>
+    <div class="tile"><div class="n">{{ tiles.pending }}</div><div class="t">Pending</div></div>
+    <div class="tile"><div class="n">{{ tiles.compliance }}%</div><div class="t">Compliance</div></div>
+  </div>
+
+  <form method="get" class="filters">
+    <div><label>Start Date</label><input type="date" name="start" value="{{ start }}"></div>
+    <div><label>End Date</label><input type="date" name="end" value="{{ end }}"></div>
+    <button type="submit">Apply Filter</button>
+  </form>
+
+  <div class="scroll">
+    <table>
+      <tr><th>#</th><th>Department</th><th>Focal Person</th><th>Status</th>
+          <th>First Date</th><th>First Time</th><th>Grade</th><th>Entries</th></tr>
+      {% for r in rows %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ r.dept }}</td>
+        <td>{{ r.officer }}</td>
+        {% if r.submitted %}
+          <td style="color:#27ae60">✅ Submitted</td>
+          <td>{{ r.first.date }}</td>
+          <td>{{ r.first.time }}</td>
+          <td><span class="pill" style="background:{{ GRADES[r.first.score].color }};color:{{ '#000' if GRADES[r.first.score].color=='#f1c40f' else '#fff' }}">{{ r.first.score }} – {{ r.first.grade_label }}</span></td>
+        {% else %}
+          <td style="color:#c0392b">⏳ Not submitted</td>
+          <td>–</td><td>–</td>
+          <td><span class="pill" style="background:#e74c3c">0</span></td>
+        {% endif %}
+        <td>{{ r.count }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endblock %}
