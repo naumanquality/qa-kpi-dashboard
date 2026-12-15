@@ -1,4 +1,9 @@
+import sys
 import os
+
+# 🔧 VERCEL PATCH: Ensure project root is in module search path
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
 from datetime import datetime, date
 from flask import (
     Flask, render_template, request, redirect, url_for, flash, send_file, Blueprint
@@ -53,7 +58,7 @@ def _filtered_logs(start, end):
 
 
 # =====================================================
-#  CORE ROUTES (Dashboard, Upload, Logs, Tracker, Excel)
+#  CORE ROUTES
 # =====================================================
 @main_bp.route("/")
 @login_required
@@ -65,17 +70,17 @@ def dashboard():
 @full_access_required
 def upload():
     roster = build_roster(Department.query.all())
-    
+
     if request.method == "POST":
         dept = request.form.get("dept", "").strip()
         officer = request.form.get("officer", "").strip()
         date_str = request.form.get("date", "").strip()
         time_str = request.form.get("time", "").strip()
-        
+
         if not (dept and officer and date_str and time_str):
             flash("All fields are required.", "error")
             return redirect(url_for("main.upload"))
-            
+
         try:
             d = datetime.strptime(date_str, "%Y-%m-%d").date()
             hh, mm = time_str.split(":")[:2]
@@ -98,14 +103,13 @@ def upload():
 
     today = date.today()
     selected_month_str = request.args.get("month") or today.strftime("%Y-%m")
-    
+
     try:
         selected_month_date = datetime.strptime(selected_month_str, "%Y-%m").date()
     except ValueError:
         selected_month_date = today
         selected_month_str = today.strftime("%Y-%m")
 
-    # 🔧 VERCEL PATCH: Replaced SQLite-specific strftime with database-agnostic extract()
     year_str, month_str = selected_month_str.split("-")
     submitted_depts = [
         log.department for log in KpiLog.query.filter(
@@ -115,7 +119,7 @@ def upload():
     ]
 
     return render_template(
-        "upload.html", 
+        "upload.html",
         roster={k: v for k, v in sorted(roster.items())},
         submitted_depts=submitted_depts,
         selected_month=selected_month_str,
@@ -208,7 +212,7 @@ def executive():
 
     return render_template("executive.html", year=year, years=years, depts=depts,
                            roster=roster, cell=cell, today_rep=today_rep,
-                           month_stats=month_stats, tiles=tiles, 
+                           month_stats=month_stats, tiles=tiles,
                            chart_data=chart_data)
 
 
@@ -276,13 +280,13 @@ def export_excel():
 def kpi_register():
     if request.method == "POST":
         action = request.form.get("action")
-        
+
         if action == "add":
             raw_id = request.form.get("kpi_id", "").strip()
             k_type = request.form.get("kpi_type")
             category = request.form.get("category", "").strip()
             dept = request.form.get("department")
-            
+
             if dept == "NEW_DEPT":
                 dept = request.form.get("new_department_name", "").strip()
                 if dept:
@@ -306,13 +310,13 @@ def kpi_register():
                 flash("All fields are required.", "error")
             else:
                 new_kpi = KpiRegister(
-                    kpi_id=k_id, kpi_type=k_type, category=category, 
+                    kpi_id=k_id, kpi_type=k_type, category=category,
                     department=dept, description=desc, threshold=thresh
                 )
                 db.session.add(new_kpi)
                 db.session.commit()
                 flash(f"KPI {k_id} successfully registered.", "success")
-                
+
         elif action == "edit":
             kpi_db_id = request.form.get("kpi_db_id")
             k = KpiRegister.query.get(kpi_db_id)
@@ -343,20 +347,20 @@ def kpi_register():
                 db.session.delete(k)
                 db.session.commit()
                 flash("KPI deleted successfully.", "success")
-                
+
         return redirect(url_for("main.kpi_register"))
 
     depts = [
-        "NEW_DEPT", 
-        "Adm", "All Clinical Depts.", "All Med Depts.", "All Surgical Depts", 
-        "Anesthesia", "Breast Surg", "CCM", "CSSD", "Derma", "Emergency Medicine", 
-        "ENT", "Eye", "Family Medicine (PHC)", "Gastro", "Gynea & Obs", 
-        "HMS", "Log & SP Svcs", "Med Onco", "Neonatology", "Neuro Surg", "Nursing", 
-        "Orthopedics", "Pain Management Clinic", "Paramedics", "Pathology", 
-        "Peads", "Pharmacy", "Plastic Surg", "Radiation Onco", "Radiology", 
+        "NEW_DEPT",
+        "Adm", "All Clinical Depts.", "All Med Depts.", "All Surgical Depts",
+        "Anesthesia", "Breast Surg", "CCM", "CSSD", "Derma", "Emergency Medicine",
+        "ENT", "Eye", "Family Medicine (PHC)", "Gastro", "Gynea & Obs",
+        "HMS", "Log & SP Svcs", "Med Onco", "Neonatology", "Neuro Surg", "Nursing",
+        "Orthopedics", "Pain Management Clinic", "Paramedics", "Pathology",
+        "Peads", "Pharmacy", "Plastic Surg", "Radiation Onco", "Radiology",
         "Rehab", "Spine Surg", "Thoracic Surg", "Trg",
     ]
-    
+
     registered_kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
 
     max_num = 0
@@ -364,7 +368,7 @@ def kpi_register():
         parts = k.kpi_id.upper().replace("KPI-", "").replace("KPI", "").strip()
         if parts.isdigit():
             max_num = max(max_num, int(parts))
-    
+
     next_kpi_num = max_num + 1
 
     return render_template("kpi_register.html", depts=depts, registered=registered_kpis, next_kpi_num=next_kpi_num)
@@ -384,7 +388,7 @@ def kpi_tracker():
         if not current_user.has_full_access and current_user.role != ROLE_FOCAL_PERSON:
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker"))
-            
+
         kpi_id = request.form.get("kpi_id")
         res_val = request.form.get("result_value", "").strip()
         status = request.form.get("status")
@@ -406,7 +410,7 @@ def kpi_tracker():
                 submitted_by=current_user.username
             )
             db.session.add(new_res)
-        
+
         db.session.commit()
         flash("Result saved successfully.", "success")
         return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
@@ -416,13 +420,13 @@ def kpi_tracker():
         query = query.filter(KpiRegister.department == current_user.department)
     elif sel_dept != "All":
         query = query.filter(KpiRegister.department == sel_dept)
-        
+
     kpis = query.order_by(KpiRegister.kpi_id).all()
     results = {r.kpi_id: r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
     depts = [d[0] for d in db.session.query(KpiRegister.department).distinct().all()]
     depts.sort()
 
-    return render_template("kpi_tracker.html", kpis=kpis, results=results, 
+    return render_template("kpi_tracker.html", kpis=kpis, results=results,
                            sel_month=sel_month, sel_dept=sel_dept, depts=depts)
 
 
@@ -527,7 +531,7 @@ def leadership_dashboard():
 
 
 # =====================================================
-#  EXPORT ROUTES FOR NEW DASHBOARDS
+#  EXPORT ROUTES
 # =====================================================
 @main_bp.route("/export-kpi-register")
 @full_access_required
@@ -535,22 +539,22 @@ def export_kpi_register():
     from openpyxl import Workbook
     from io import BytesIO
     from openpyxl.styles import Font, PatternFill
-    
+
     wb = Workbook()
     ws = wb.active
     ws.title = "KPI Register"
-    
+
     headers = ["KPI ID", "Type", "Category", "Department", "Description", "Threshold"]
     ws.append(headers)
     for col in range(1, 7):
         cell = ws.cell(row=1, column=col)
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F497D")
-        
+
     kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
     for k in kpis:
         ws.append([k.kpi_id, k.kpi_type, k.category, k.department, k.description, k.threshold])
-        
+
     for col in ws.columns:
         max_length = max(len(str(cell.value or '')) for cell in col)
         ws.column_dimensions[col[0].column_letter].width = max_length + 3
@@ -568,30 +572,30 @@ def export_kpi_tracker():
     from openpyxl import Workbook
     from io import BytesIO
     from openpyxl.styles import Font, PatternFill
-    
+
     sel_month = request.args.get("month") or date.today().strftime("%Y-%m")
     sel_dept = request.args.get("department", "All")
-    
+
     query = KpiRegister.query
     if current_user.role == ROLE_FOCAL_PERSON and current_user.department:
         query = query.filter(KpiRegister.department == current_user.department)
     elif sel_dept != "All":
         query = query.filter(KpiRegister.department == sel_dept)
     kpis = query.order_by(KpiRegister.kpi_id).all()
-    
+
     results = {r.kpi_id: r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
-    
+
     wb = Workbook()
     ws = wb.active
     ws.title = f"KPI Results {sel_month}"
-    
+
     headers = ["KPI ID", "Department", "Description", "Threshold", "Result Achieved", "Status", "Data Source", "Remarks"]
     ws.append(headers)
     for col in range(1, 9):
         cell = ws.cell(row=1, column=col)
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F497D")
-        
+
     for k in kpis:
         r = results.get(k.id)
         res_val = r.result_value if r else ""
@@ -599,7 +603,7 @@ def export_kpi_tracker():
         source = r.data_source if r else ""
         remarks = r.remarks if r else ""
         ws.append([k.kpi_id, k.department, k.description, k.threshold, res_val, status, source, remarks])
-        
+
     for col in ws.columns:
         max_length = max(len(str(cell.value or '')) for cell in col)
         ws.column_dimensions[col[0].column_letter].width = max_length + 3
@@ -617,24 +621,24 @@ def export_submission_logs():
     from openpyxl import Workbook
     from io import BytesIO
     from openpyxl.styles import Font, PatternFill
-    
+
     start, end = _parse_range(request)
     rows = _filtered_logs(start, end)
-    
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Submission Logs"
-    
+
     headers = ["Date", "Time", "Department", "Focal Person", "Score", "Grade", "Band", "Submitted By"]
     ws.append(headers)
     for col in range(1, 9):
         cell = ws.cell(row=1, column=col)
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F497D")
-        
+
     for l in rows:
         ws.append([l.date.strftime("%Y-%m-%d"), l.time, l.department, l.officer, l.score, l.grade_label, l.band, l.submitted_by])
-        
+
     for col in ws.columns:
         max_length = max(len(str(cell.value or '')) for cell in col)
         ws.column_dimensions[col[0].column_letter].width = max_length + 3
@@ -652,19 +656,17 @@ def export_submission_logs():
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-    
-    # 🔧 VERCEL PATCH: Ensure folders exist (Only for local dev)
+
     if not IS_VERCEL:
         if app.config.get("UPLOAD_FOLDER"):
             os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
-        
+
         if "sqlite" in app.config["SQLALCHEMY_DATABASE_URI"]:
             db_path = app.config["SQLALCHEMY_DATABASE_URI"].replace("sqlite:///", "")
             parent = os.path.dirname(db_path)
             if parent:
                 os.makedirs(parent, exist_ok=True)
     else:
-        # Vercel filesystem is read-only. Store uploads in /tmp (ephemeral)
         app.config["UPLOAD_FOLDER"] = "/tmp/uploads"
         os.makedirs("/tmp/uploads", exist_ok=True)
 
@@ -684,10 +686,13 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
 
-    # Create tables and seed admin
     with app.app_context():
-        db.create_all()
-        _seed_admin()
+        try:
+            db.create_all()
+            _seed_admin()
+        except Exception as e:
+            print(f"DB init error: {e}")
+            raise
 
     @app.context_processor
     def inject_globals():
@@ -704,9 +709,9 @@ def create_app():
 def _seed_admin():
     if User.query.count() > 0:
         return
-    
+
     admin_pw = os.environ.get("ADMIN_PASSWORD", "ChangeMe!2026")
-    
+
     admin = User(username="director.qa", full_name="Director Quality Assurance", role=ROLE_DIRECTOR_QA)
     admin.set_password(admin_pw)
     db.session.add(admin)
