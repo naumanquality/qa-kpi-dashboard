@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
   <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon1.ico') }}">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CMH Rawalpindi – QA KPI Dashboard</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QA KPI Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <img src="{{ url_for('static', filename='logo.png') }}" alt="AMC Logo" class="emblem-img">
+    <img src="{{ url_for('static', filename='qa_logo.png') }}" alt="QA Logo" class="emblem-img">
     <div>
-      <h1>CMH Rawalpindi – Quality Assurance</h1>
-      <p>KPI Submission &amp; Grading Dashboard</p>
+      <h1>QA – KPI Dashboard</h1>
+      <p>Quality Assurance · Performance Monitoring</p>
     </div>
   </div>
 
@@ -57,6 +57,6 @@
   {% block content %}{% endblock %}
 </main>
 
-<footer class="foot">© CMH Rawalpindi – QA Department · KPI Dashboard</footer>
+<footer class="foot">© QA Department · KPI Dashboard</footer>
 </body>
 </html>

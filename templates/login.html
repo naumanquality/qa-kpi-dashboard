@@ -2,17 +2,19 @@
 <html lang="en">
 <head>
   <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon1.ico') }}">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Login – CMH QA KPI</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login – QA KPI Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body class="login-body">
 
 <div class="login-card">
-  <img src="{{ url_for('static', filename='logo.png') }}" alt="AMC Logo" class="login-logo-img">
-  <h1>CMH Rawalpindi</h1>
-  <h2>Quality Assurance · KPI Dashboard</h2>
+  <!-- Changed logo to generic QA logo. Replace qa_logo.png with your new logo file in static/ -->
+  <img src="{{ url_for('static', filename='qa_logo.png') }}" alt="QA Logo" class="login-logo-img">
+  
+  <h1>QA – KPI Dashboard</h1>
+  <h2>Quality Assurance · Performance Monitoring</h2>
 
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in messages %}
@@ -23,7 +25,7 @@
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Username</label>
-    <input name="username" required autofocus placeholder="e.g. director.qa">
+    <input name="username" required autofocus placeholder="Enter your username">
 
     <label>Password</label>
     <input name="password" type="password" required placeholder="••••••••">
@@ -35,10 +37,9 @@
     <button type="submit">Log In</button>
   </form>
 
-  <p class="demo-note">
-    Demo logins: <code>director.qa</code> · <code>ad.qa</code> · <code>ad.qc</code>
-    · <code>analyst</code> · <code>fp.eye</code><br>
-    Password: <code>ChangeMe!2026</code>
+  <!-- Replaced demo credentials with your quote -->
+  <p class="demo-note" style="font-style: italic; margin-top: 20px; line-height: 1.5;">
+    “Safe care is not a lucky outcome; it is the result of consistent, measurable standards.”
   </p>
 </div>
 
