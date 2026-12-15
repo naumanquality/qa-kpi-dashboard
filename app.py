@@ -718,7 +718,7 @@ def _seed_admin():
         ("dataanyl",   "Data Analyst",                       ROLE_DATA_ANALYST, None,  "dataanyl2027"),
         ("docexe",     "Doctor Executive",                   ROLE_AD_QA,        None,  "docexe2027"),
         ("focal",      "Focal Person – Eye",                 ROLE_FOCAL_PERSON, "Eye", "focal2027"),
-	("Drfara",     "Dr Fara",                            ROLE_AD_QA,        None,  "fara2027")
+	("Drfara",     "Dr Fara",                            ROLE_AD_QA,        None,  "fara2027"),
     ]
 
       for un, fn, role, dept, pw in users:
