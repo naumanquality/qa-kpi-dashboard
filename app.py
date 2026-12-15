@@ -710,21 +710,19 @@ def _seed_admin():
     if User.query.count() > 0:
         return
 
-    admin_pw = os.environ.get("ADMIN_PASSWORD", "ChangeMe!2026")
-
-    admin = User(username="director.qa", full_name="Director Quality Assurance", role=ROLE_DIRECTOR_QA)
-    admin.set_password(admin_pw)
-    db.session.add(admin)
-
-    samples = [
-        ("ad.qa",   "Assistant Director QA",              ROLE_AD_QA,        None),
-        ("ad.qc",   "Assistant Director Quality Control", ROLE_AD_QC,        None),
-        ("analyst", "Data Analyst",                       ROLE_DATA_ANALYST, None),
-        ("fp.eye",  "Focal Person – Eye",                 ROLE_FOCAL_PERSON, "Eye"),
+    # 🔐 PILOT CREDENTIALS (username / password)
+    users = [
+        ("dirqa",      "Director Quality Assurance",         ROLE_DIRECTOR_QA,  None,  "dirqa2027"),
+        ("asstdirqa",  "Assistant Director QA",              ROLE_AD_QA,        None,  "asstdirqa2027"),
+        ("asstdirqc",  "Assistant Director Quality Control", ROLE_AD_QC,        None,  "asstdirqc2027"),
+        ("dataanyl",   "Data Analyst",                       ROLE_DATA_ANALYST, None,  "dataanyl2027"),
+        ("docexe",     "Doctor Executive",                   ROLE_AD_QA,        None,  "docexe2027"),
+        ("focal",      "Focal Person – Eye",                 ROLE_FOCAL_PERSON, "Eye", "focal2027"),
     ]
-    for un, fn, role, dept in samples:
+
+    for un, fn, role, dept, pw in users:
         u = User(username=un, full_name=fn, role=role, department=dept)
-        u.set_password(admin_pw)
+        u.set_password(pw)
         db.session.add(u)
     db.session.commit()
 
