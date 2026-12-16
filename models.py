@@ -146,6 +146,7 @@ class KpiMonthlyResult(db.Model):
     def __repr__(self):
         return f"<KpiMonthlyResult {self.kpi_id} {self.month}>"
 
+
 # =====================================================
 #  DATA VALIDATION PLANNER MODELS
 # =====================================================
@@ -158,13 +159,19 @@ class ValidationStaff(db.Model):
     color_name = db.Column(db.String(40), nullable=False, default="Green")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    def __repr__(self):
+        return f"<ValidationStaff {self.name} ({self.color})>"
+
 
 class ValidationAssignment(db.Model):
     __tablename__ = "validation_assignments"
 
-    id         = db.Column(db.Integer, primary_key=True)
+    id          = db.Column(db.Integer, primary_key=True)
     assign_date = db.Column(db.Date, nullable=False, index=True)
-    staff_id   = db.Column(db.Integer, db.ForeignKey("validation_staff.id"), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    staff_id    = db.Column(db.Integer, db.ForeignKey("validation_staff.id"), nullable=False)
+    created_at  = db.Column(db.DateTime, default=datetime.utcnow)
 
     staff = db.relationship("ValidationStaff", backref="assignments")
+
+    def __repr__(self):
+        return f"<ValidationAssignment {self.assign_date} -> staff={self.staff_id}>"

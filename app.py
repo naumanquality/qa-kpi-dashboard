@@ -1,11 +1,6 @@
 import sys
 import os
-
-from models import (
-    db, User, Department, KpiLog, KpiRegister, KpiMonthlyResult,
-    ValidationStaff, ValidationAssignment,
-    ROLE_DIRECTOR_QA, ROLE_AD_QA, ROLE_AD_QC, ROLE_DATA_ANALYST, ROLE_FOCAL_PERSON,
-)
+import calendar as _cal
 
 # 🔧 VERCEL PATCH: Ensure project root is in module search path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +16,7 @@ from sqlalchemy import func, extract
 from config import Config
 from models import (
     db, User, Department, KpiLog, KpiRegister, KpiMonthlyResult,
+    ValidationStaff, ValidationAssignment,
     ROLE_DIRECTOR_QA, ROLE_AD_QA, ROLE_AD_QC, ROLE_DATA_ANALYST, ROLE_FOCAL_PERSON,
 )
 import models  # Force import so db.create_all() sees ALL models
@@ -170,7 +166,52 @@ def tracker():
     return render_template("tracker.html", rows=rows, tiles=tiles, start=start, end=end)
 
 
-    # Sort departments by latest available score (3 Green → 0 Red → None Grey)
+@main_bp.route("/executive")
+@login_required
+def executive():
+    year = request.args.get("year", type=int) or date.today().year
+    roster = build_roster(Department.query.all())
+    depts = sorted(roster.keys())
+
+    cell = {}
+    for l in KpiLog.query.order_by(KpiLog.date.asc(), KpiLog.time.asc()):
+        ry, rm = reporting_month(l.date)
+        if ry != year:
+            continue
+        k = (l.department, rm)
+        if k not in cell:
+            cell[k] = l
+
+    today_rep = reporting_month(date.today())
+
+    month_stats = []
+    for m in range(1, 13):
+        entries = [cell[(d, m)] for d in depts if (d, m) in cell]
+        n = len(entries)
+        avg = (sum(x.score for x in entries) / n) if n else 0
+        month_stats.append({"n": n, "avg": round(avg, 2)})
+
+    all_cells = list(cell.values())
+    avg_all = round(sum(x.score for x in all_cells) / len(all_cells), 2) if all_cells else 0
+    ontime = sum(1 for x in all_cells if x.score > 0)
+
+    tiles = {
+        "tracked": len(depts),
+        "received": len(all_cells),
+        "avg": avg_all,
+        "ontime_pct": round(ontime * 100 / len(all_cells)) if all_cells else 0,
+    }
+
+    years = sorted({reporting_month(l.date)[0] for l in KpiLog.query.all()} | {today_rep[0]}, reverse=True)
+
+    chart_data = {}
+    for d in depts:
+        d_scores = []
+        for m in range(1, 13):
+            log_entry = cell.get((d, m))
+            d_scores.append(log_entry.score if log_entry else None)
+        chart_data[d] = d_scores
+
     def _sort_key(dept_name):
         scores = chart_data.get(dept_name, [])
         last = next((s for s in reversed(scores) if s is not None), -1)
@@ -179,17 +220,10 @@ def tracker():
     sorted_depts = sorted(depts, key=_sort_key)
 
     return render_template(
-        "executive.html",
-        year=year,
-        years=years,
-        depts=depts,
-        sorted_depts=sorted_depts,
-        roster=roster,
-        cell=cell,
-        today_rep=today_rep,
-        month_stats=month_stats,
-        tiles=tiles,
-        chart_data=chart_data,
+        "executive.html", year=year, years=years, depts=depts,
+        sorted_depts=sorted_depts, roster=roster, cell=cell,
+        today_rep=today_rep, month_stats=month_stats, tiles=tiles,
+        chart_data=chart_data
     )
 
 
@@ -222,7 +256,6 @@ def departments():
             if dept:
                 dept.status = "DELETED"
             else:
-                # Hardcoded dept has no DB row → create a DELETED row so build_roster hides it
                 db.session.add(Department(name=name, officer="", status="DELETED"))
             db.session.commit()
             flash(f"Department '{name}' removed from active roster.", "success")
@@ -637,8 +670,6 @@ def export_submission_logs():
 # =====================================================
 #  DATA VALIDATION PLANNER ROUTES
 # =====================================================
-import calendar as _cal
-
 DEFAULT_VALIDATION_STAFF = [
     ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
     ("Mr. Mohammad Syed Baqir", "#3498db", "Blue"),
@@ -681,7 +712,6 @@ def data_validation_planner():
     staff_rows = ValidationStaff.query.order_by(ValidationStaff.id.asc()).all()
     staff_ids = {s.id for s in staff_rows}
 
-    # Assignments for this month
     first_day = date(sel_year, sel_month_num, 1)
     last_day_num = _cal.monthrange(sel_year, sel_month_num)[1]
     last_day = date(sel_year, sel_month_num, last_day_num)
@@ -691,7 +721,6 @@ def data_validation_planner():
         ValidationAssignment.assign_date <= last_day
     ).all()
 
-    # Map iso_date -> list of staff
     by_day = {}
     day_assignments_json = {}
     for a in assigns:
@@ -701,7 +730,6 @@ def data_validation_planner():
         by_day.setdefault(iso, []).append(a.staff)
         day_assignments_json.setdefault(iso, []).append(a.staff_id)
 
-    # Days assigned per staff
     days_per_staff = {}
     for a in assigns:
         days_per_staff[a.staff_id] = days_per_staff.get(a.staff_id, 0) + 1
@@ -714,8 +742,7 @@ def data_validation_planner():
             "days_assigned": days_per_staff.get(s.id, 0),
         })
 
-    # Build calendar cells starting Monday
-    cal = _cal.Calendar(firstweekday=0)  # Monday=0
+    cal = _cal.Calendar(firstweekday=0)
     month_days = cal.monthdayscalendar(sel_year, sel_month_num)
 
     calendar_cells = []
@@ -726,34 +753,33 @@ def data_validation_planner():
                 continue
             d_obj = date(sel_year, sel_month_num, day_num)
             iso = d_obj.isoformat()
-            weekday = d_obj.weekday()  # 0=Mon .. 5=Sat, 6=Sun
+            weekday = d_obj.weekday()
             is_weekend = weekday >= 5
             is_today = (d_obj == today)
             is_active = (d_obj >= today and d_obj <= last_day)
             calendar_cells.append({
-                "day": day_num,
-                "iso": iso,
+                "day": day_num, "iso": iso,
                 "is_weekend": is_weekend,
                 "is_today": is_today,
                 "is_active": is_active,
                 "assignments": by_day.get(iso, []),
             })
 
-    # Audit summary: conducted = unique days in the PAST/TODAY that have >= 1 staff assigned;
-    # missed = working days (Mon-Fri) in the month that are in the past/today and have NO staff.
-    workdays_total = sum(1 for d in range(1, last_day_num + 1)
-                         if date(sel_year, sel_month_num, d).weekday() < 5)
-    past_workdays = []
-    for d in range(1, last_day_num + 1):
-        d_obj = date(sel_year, sel_month_num, d)
-        if d_obj.weekday() < 5 and d_obj <= today:
-            past_workdays.append(d_obj)
+    workdays_total = sum(
+        1 for d in range(1, last_day_num + 1)
+        if date(sel_year, sel_month_num, d).weekday() < 5
+    )
+    past_workdays = [
+        date(sel_year, sel_month_num, d)
+        for d in range(1, last_day_num + 1)
+        if date(sel_year, sel_month_num, d).weekday() < 5
+        and date(sel_year, sel_month_num, d) <= today
+    ]
 
     conducted = sum(1 for d in past_workdays if d.isoformat() in by_day)
     missed = len(past_workdays) - conducted
     compliance_pct = round((conducted / len(past_workdays) * 100), 1) if past_workdays else 0
 
-    # Per-staff summary (conducted = assigned days in the past/today; missed = assigned days in future are ignored)
     staff_summary = []
     for s in staff_rows:
         s_past_assigned = sum(
@@ -770,7 +796,7 @@ def data_validation_planner():
             "pct": min(pct, 100),
         })
 
-    years_list = sorted(set(range(today.year - 1, today.year + 3)), reverse=False)
+    years_list = sorted(set(range(today.year - 1, today.year + 3)))
     months_list = [(i + 1, m) for i, m in enumerate(MONTH_NAMES)]
 
     return render_template(
@@ -810,209 +836,6 @@ def assign_validation_day():
     ValidationAssignment.query.filter_by(assign_date=d_obj).delete()
     for sid in selected_ids:
         try:
-            ValidationAssignment(assign_date=d_obj, staff_id=int(sid))
-            db.session.add(ValidationAssignment(assign_date=d_obj, staff_id=int(sid)))
-        except ValueError:
-            pass
-    db.session.commit()
-    flash(f"Assignments updated for {iso_date}.", "success")
-    return redirect(url_for("main.data_validation_planner", month=month_str))
-
-
-@main_bp.route("/data-validation-planner/staff/add", methods=["POST"])
-@full_access_required
-def add_validation_staff():
-    name = request.form.get("name", "").strip()
-    color = request.form.get("color", "#27ae60").strip()
-    month_str = request.form.get("month", "").strip()
-
-    if not name:
-        flash("Staff name is required.", "error")
-    else:
-        cname = COLOR_NAMES.get(color.lower(), "Custom")
-        db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
-        db.session.commit()
-        flash(f"Staff '{name}' added.", "success")
-    return redirect(url_for("main.data_validation_planner", month=month_str))
-
-
-# =====================================================
-#  DATA VALIDATION PLANNER ROUTES
-# =====================================================
-import calendar as _cal
-
-DEFAULT_VALIDATION_STAFF = [
-    ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
-    ("Mr. Mohammad Syed Baqir", "#3498db", "Blue"),
-    ("Mr. Nauman Khan", "#84cc16", "Lime green"),
-    ("Mr. Haroon Badshah", "#65a30d", "Olive green"),
-    ("Ms. Anisha", "#ec4899", "Pink"),
-]
-
-MONTH_NAMES = ["January","February","March","April","May","June",
-               "July","August","September","October","November","December"]
-
-COLOR_NAMES = {
-    "#27ae60": "Green", "#3498db": "Blue", "#84cc16": "Lime green",
-    "#65a30d": "Olive green", "#ec4899": "Pink", "#f39c12": "Amber",
-    "#8e44ad": "Purple", "#e74c3c": "Red",
-}
-
-
-def _ensure_default_validation_staff():
-    if ValidationStaff.query.count() == 0:
-        for name, color, cname in DEFAULT_VALIDATION_STAFF:
-            db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
-        db.session.commit()
-
-
-@main_bp.route("/data-validation-planner")
-@login_required
-def data_validation_planner():
-    _ensure_default_validation_staff()
-
-    today = date.today()
-    sel_month = request.args.get("month") or today.strftime("%Y-%m")
-    try:
-        y_str, m_str = sel_month.split("-")
-        sel_year, sel_month_num = int(y_str), int(m_str)
-    except Exception:
-        sel_year, sel_month_num = today.year, today.month
-        sel_month = f"{sel_year:04d}-{sel_month_num:02d}"
-
-    staff_rows = ValidationStaff.query.order_by(ValidationStaff.id.asc()).all()
-    staff_ids = {s.id for s in staff_rows}
-
-    # Assignments for this month
-    first_day = date(sel_year, sel_month_num, 1)
-    last_day_num = _cal.monthrange(sel_year, sel_month_num)[1]
-    last_day = date(sel_year, sel_month_num, last_day_num)
-
-    assigns = ValidationAssignment.query.filter(
-        ValidationAssignment.assign_date >= first_day,
-        ValidationAssignment.assign_date <= last_day
-    ).all()
-
-    # Map iso_date -> list of staff
-    by_day = {}
-    day_assignments_json = {}
-    for a in assigns:
-        if a.staff_id not in staff_ids:
-            continue
-        iso = a.assign_date.isoformat()
-        by_day.setdefault(iso, []).append(a.staff)
-        day_assignments_json.setdefault(iso, []).append(a.staff_id)
-
-    # Days assigned per staff
-    days_per_staff = {}
-    for a in assigns:
-        days_per_staff[a.staff_id] = days_per_staff.get(a.staff_id, 0) + 1
-
-    staff_payload = []
-    for s in staff_rows:
-        staff_payload.append({
-            "id": s.id, "name": s.name, "color": s.color,
-            "color_name": s.color_name or COLOR_NAMES.get(s.color, "Custom"),
-            "days_assigned": days_per_staff.get(s.id, 0),
-        })
-
-    # Build calendar cells starting Monday
-    cal = _cal.Calendar(firstweekday=0)  # Monday=0
-    month_days = cal.monthdayscalendar(sel_year, sel_month_num)
-
-    calendar_cells = []
-    for week in month_days:
-        for day_num in week:
-            if day_num == 0:
-                calendar_cells.append({"day": None})
-                continue
-            d_obj = date(sel_year, sel_month_num, day_num)
-            iso = d_obj.isoformat()
-            weekday = d_obj.weekday()  # 0=Mon .. 5=Sat, 6=Sun
-            is_weekend = weekday >= 5
-            is_today = (d_obj == today)
-            is_active = (d_obj >= today and d_obj <= last_day)
-            calendar_cells.append({
-                "day": day_num,
-                "iso": iso,
-                "is_weekend": is_weekend,
-                "is_today": is_today,
-                "is_active": is_active,
-                "assignments": by_day.get(iso, []),
-            })
-
-    # Audit summary: conducted = unique days in the PAST/TODAY that have >= 1 staff assigned;
-    # missed = working days (Mon-Fri) in the month that are in the past/today and have NO staff.
-    workdays_total = sum(1 for d in range(1, last_day_num + 1)
-                         if date(sel_year, sel_month_num, d).weekday() < 5)
-    past_workdays = []
-    for d in range(1, last_day_num + 1):
-        d_obj = date(sel_year, sel_month_num, d)
-        if d_obj.weekday() < 5 and d_obj <= today:
-            past_workdays.append(d_obj)
-
-    conducted = sum(1 for d in past_workdays if d.isoformat() in by_day)
-    missed = len(past_workdays) - conducted
-    compliance_pct = round((conducted / len(past_workdays) * 100), 1) if past_workdays else 0
-
-    # Per-staff summary (conducted = assigned days in the past/today; missed = assigned days in future are ignored)
-    staff_summary = []
-    for s in staff_rows:
-        s_past_assigned = sum(
-            1 for a in assigns
-            if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today
-        )
-        s_total_assigned = days_per_staff.get(s.id, 0)
-        pct = round((s_past_assigned / s_total_assigned * 100), 1) if s_total_assigned else 0
-        staff_summary.append({
-            "name": s.name, "color": s.color,
-            "assigned": s_total_assigned,
-            "conducted": s_past_assigned,
-            "missed": s_total_assigned - s_past_assigned,
-            "pct": min(pct, 100),
-        })
-
-    years_list = sorted(set(range(today.year - 1, today.year + 3)), reverse=False)
-    months_list = [(i + 1, m) for i, m in enumerate(MONTH_NAMES)]
-
-    return render_template(
-        "data_validation_planner.html",
-        staff=staff_payload,
-        calendar_cells=calendar_cells,
-        sel_month=sel_month,
-        sel_month_num=sel_month_num,
-        sel_month_name=MONTH_NAMES[sel_month_num - 1],
-        sel_year=sel_year,
-        years_list=years_list,
-        months_list=months_list,
-        day_assignments_json=day_assignments_json,
-        audit_summary={
-            "conducted": conducted,
-            "missed": missed,
-            "compliance_pct": compliance_pct,
-            "total_workdays": workdays_total,
-        },
-        staff_summary=staff_summary,
-    )
-
-
-@main_bp.route("/data-validation-planner/assign", methods=["POST"])
-@full_access_required
-def assign_validation_day():
-    iso_date = request.form.get("assign_date", "").strip()
-    month_str = request.form.get("month", "").strip()
-    selected_ids = request.form.getlist("staff_ids")
-
-    try:
-        d_obj = datetime.strptime(iso_date, "%Y-%m-%d").date()
-    except ValueError:
-        flash("Invalid date.", "error")
-        return redirect(url_for("main.data_validation_planner", month=month_str))
-
-    ValidationAssignment.query.filter_by(assign_date=d_obj).delete()
-    for sid in selected_ids:
-        try:
-            ValidationAssignment(assign_date=d_obj, staff_id=int(sid))
             db.session.add(ValidationAssignment(assign_date=d_obj, staff_id=int(sid)))
         except ValueError:
             pass
@@ -1126,7 +949,8 @@ def export_validation_summary():
     past_workdays = [
         date(sel_year, sel_month_num, d)
         for d in range(1, last_day_num + 1)
-        if date(sel_year, sel_month_num, d).weekday() < 5 and date(sel_year, sel_month_num, d) <= today
+        if date(sel_year, sel_month_num, d).weekday() < 5
+        and date(sel_year, sel_month_num, d) <= today
     ]
     conducted = sum(1 for d in past_workdays if d in by_day)
     missed = len(past_workdays) - conducted
@@ -1147,8 +971,14 @@ def export_validation_summary():
     ws.append(["Staff Name", "Assigned Days", "Conducted", "Missed", "Completion %"])
     for s in staff_rows:
         s_total = sum(1 for a in assigns if a.staff_id == s.id)
-        s_past = sum(1 for a in assigns if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today)
-        ws.append([s.name, s_total, s_past, s_total - s_past, f"{round(s_past/s_total*100,1) if s_total else 0}%"])
+        s_past = sum(
+            1 for a in assigns
+            if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today
+        )
+        ws.append([
+            s.name, s_total, s_past, s_total - s_past,
+            f"{round(s_past/s_total*100,1) if s_total else 0}%"
+        ])
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -1199,6 +1029,7 @@ def create_app():
         try:
             db.create_all()
             _seed_admin()
+            _ensure_default_validation_staff()
         except Exception as e:
             print(f"DB init error: {e}")
             raise
@@ -1219,7 +1050,6 @@ def _seed_admin():
     if User.query.count() > 0:
         return
 
-    # 🔐 PILOT CREDENTIALS (username / password)
     users = [
         ("dirqa",      "Director Quality Assurance",         ROLE_DIRECTOR_QA,  None,  "dirqa2027"),
         ("asstdirqa",  "Assistant Director QA",              ROLE_AD_QA,        None,  "asstdirqa2027"),
