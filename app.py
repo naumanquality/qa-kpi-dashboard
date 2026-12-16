@@ -221,6 +221,7 @@ def executive():
 def departments():
     if request.method == "POST":
         action = request.form.get("action")
+
         if action == "add":
             name = request.form.get("name", "").strip()
             officer = request.form.get("officer", "").strip()
@@ -231,18 +232,24 @@ def departments():
                 if dept:
                     dept.officer = officer
                     dept.status = "ACTIVE"
+                    flash(f"Department '{name}' updated.", "success")
                 else:
-                    db.session.add(Department(name=name, officer=officer))
+                    db.session.add(Department(name=name, officer=officer, status="ACTIVE"))
+                    flash(f"Department '{name}' added.", "success")
                 db.session.commit()
-                flash("Department saved.", "success")
+            return redirect(url_for("main.departments"))
+
         elif action == "delete":
             name = request.form.get("name", "").strip()
             dept = Department.query.filter_by(name=name).first()
             if dept:
                 dept.status = "DELETED"
-                db.session.commit()
-                flash(f"Department '{name}' removed from active roster.", "success")
-        return redirect(url_for("main.departments"))
+            else:
+                # Hardcoded dept has no DB row → create a DELETED row so build_roster hides it
+                db.session.add(Department(name=name, officer="", status="DELETED"))
+            db.session.commit()
+            flash(f"Department '{name}' removed from active roster.", "success")
+            return redirect(url_for("main.departments"))
 
     roster = build_roster(Department.query.all())
     rows = [{"name": d, "officer": (roster[d] or [""])[0]} for d in sorted(roster)]
