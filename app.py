@@ -401,7 +401,7 @@ def kpi_tracker():
     sel_month = request.args.get("month") or today.strftime("%Y-%m")
     sel_dept = request.args.get("department", "All")
 
-    if request.method == "POST":
+  if request.method == "POST":
         if not current_user.has_full_access and current_user.role != ROLE_FOCAL_PERSON:
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker"))
@@ -412,24 +412,31 @@ def kpi_tracker():
         source = request.form.get("data_source")
         remarks = request.form.get("remarks", "").strip()
 
-        existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
-        if existing:
-            existing.result_value = res_val
-            existing.status = status
-            existing.data_source = source
-            existing.remarks = remarks
-            existing.submitted_by = current_user.username
-            existing.logged_at = datetime.utcnow()
-        else:
-            new_res = KpiMonthlyResult(
-                kpi_id=kpi_id, month=sel_month, result_value=res_val,
-                status=status, data_source=source, remarks=remarks,
-                submitted_by=current_user.username
-            )
-            db.session.add(new_res)
+        try:
+            existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
+            if existing:
+                existing.result_value = res_val
+                existing.status = status
+                existing.data_source = source
+                existing.remarks = remarks
+                existing.submitted_by = current_user.username
+                existing.logged_at = datetime.utcnow()
+            else:
+                new_res = KpiMonthlyResult(
+                    kpi_id=kpi_id, month=sel_month, result_value=res_val,
+                    status=status, data_source=source, remarks=remarks,
+                    submitted_by=current_user.username
+                )
+                db.session.add(new_res)
 
-        db.session.commit()
-        flash("Result saved successfully.", "success")
+            db.session.commit()
+            flash("Result saved successfully.", "success")
+
+        except Exception as e:
+            db.session.rollback()
+            print(f"KPI save error: {e}")
+            flash(f"Could not save result: {str(e)}", "error")
+
         return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
     query = KpiRegister.query
