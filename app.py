@@ -431,7 +431,7 @@ def kpi_tracker():
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker"))
 
-        # 🔧 FIX: Convert kpi_id to int for PostgreSQL
+        # 🔧 CRITICAL FIX: Convert kpi_id to int BEFORE any DB query
         kpi_id_raw = request.form.get("kpi_id")
         try:
             kpi_id = int(kpi_id_raw)
@@ -445,6 +445,7 @@ def kpi_tracker():
         remarks = request.form.get("remarks", "").strip()
 
         try:
+            # kpi_id is now guaranteed to be int
             existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
             if existing:
                 existing.result_value = res_val
@@ -477,7 +478,7 @@ def kpi_tracker():
         query = query.filter(KpiRegister.department == sel_dept)
 
     kpis = query.order_by(KpiRegister.kpi_id).all()
-    # Map results by int kpi_id (matching model's integer FK)
+    # Ensure results dict uses int keys to match KpiRegister.id
     results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
     depts = [d[0] for d in db.session.query(KpiRegister.department).distinct().all()]
     depts.sort()
