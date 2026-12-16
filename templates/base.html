@@ -18,6 +18,7 @@
   </div>
 
   <nav class="mainnav">
+    <a href="{{ url_for('main.data_validation_planner') }}">🗓️ Validation Planner</a>
     <a href="{{ url_for('main.executive') }}">📈 Executive</a>
     <a href="{{ url_for('main.leadership_dashboard') }}">📊 Leadership</a>
     {% if current_user.has_full_access %}

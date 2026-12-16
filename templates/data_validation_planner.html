@@ -1,0 +1,408 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .dv-header {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+  }
+  .dv-header h2 { margin: 0; color: #1F497D; }
+  .dv-sub { color: #64748b; font-size: 13px; margin-top: 4px; }
+
+  /* Staff Legend / Badges */
+  .staff-badges {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .staff-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    display: flex; flex-direction: column; gap: 8px;
+    position: relative;
+  }
+  .staff-card-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .staff-name {
+    font-weight: 700; font-size: 13.5px; color: #1e293b;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .staff-dot {
+    width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+  }
+  .staff-meta {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: #64748b;
+  }
+  .accent-pill {
+    padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600;
+  }
+  .staff-del-btn {
+    background: transparent; border: none; color: #cbd5e1;
+    cursor: pointer; font-size: 15px; padding: 2px 4px; line-height: 1;
+  }
+  .staff-del-btn:hover { color: #e74c3c; }
+
+  /* Controls bar */
+  .dv-controls {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+    background: #f8fafc; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid #e2e8f0; margin-bottom: 16px;
+  }
+  .dv-controls label { font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 4px; }
+  .dv-controls select {
+    padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+    background: #fff; font-size: 13px; min-width: 130px;
+  }
+  .btn-green { background: #27ae60; color: #fff; border: none; padding: 8px 14px; border-radius: 7px; font-weight: 600; cursor: pointer; font-size: 13px; }
+  .btn-blue { background: #2980b9; color: #fff; border: none; padding: 8px 14px; border-radius: 7px; font-weight: 600; cursor: pointer; font-size: 13px; }
+  .btn-outline { background: #fff; color: #1F497D; border: 1px solid #cbd5e1; padding: 8px 14px; border-radius: 7px; font-weight: 600; cursor: pointer; font-size: 13px; }
+  .btn-green:hover, .btn-blue:hover { opacity: 0.92; }
+
+  /* Calendar Grid */
+  .cal-wrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+  .cal-header-row {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    background: #1F497D; color: #fff; text-align: center;
+    font-weight: 700; font-size: 13px; padding: 10px 0;
+  }
+  .cal-grid {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    border-left: 1px solid #e2e8f0; border-top: 1px solid #e2e8f0;
+  }
+  .cal-cell {
+    min-height: 112px;
+    padding: 8px;
+    border-right: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+    background: #fff;
+    cursor: pointer;
+    transition: background 0.12s, box-shadow 0.12s;
+    position: relative;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .cal-cell:hover { background: #f1f5f9; }
+  .cal-cell.weekend { background: #f1f5f9; }
+  .cal-cell.weekend:hover { background: #e2e8f0; }
+  .cal-cell.empty { background: #fafbfc; cursor: default; }
+  .cal-cell.today { box-shadow: inset 0 0 0 2px #2980b9; }
+  .cal-cell.active-day { background: #eef6fb; box-shadow: inset 0 0 0 2px #2980b9; }
+
+  .day-num {
+    font-weight: 700; font-size: 13px; color: #1e293b;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .active-tag {
+    font-size: 9px; text-transform: uppercase; letter-spacing: 0.4px;
+    color: #2980b9; font-weight: 700;
+  }
+  .assign-pill {
+    font-size: 11px; padding: 3px 7px; border-radius: 5px;
+    font-weight: 600; display: flex; align-items: center; gap: 5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .assign-pill .mini-dot {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  }
+
+  /* Popover assignment modal */
+  .assign-popover {
+    display: none; position: fixed; z-index: 2000;
+    inset: 0; background: rgba(15,23,42,0.35);
+    align-items: center; justify-content: center; padding: 16px;
+  }
+  .assign-popover.show { display: flex; }
+  .assign-box {
+    background: #fff; border-radius: 10px; padding: 18px;
+    width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+  }
+  .assign-box h4 { margin: 0 0 10px 0; color: #1F497D; font-size: 15px; }
+  .assign-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; max-height: 240px; overflow-y: auto; }
+  .assign-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 9px; border-radius: 7px; border: 1px solid #e2e8f0;
+    cursor: pointer; font-size: 13px;
+  }
+  .assign-item:hover { background: #f8fafc; }
+  .assign-item input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+  .assign-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* Summary Cards */
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px; margin-bottom: 16px;
+  }
+  .sum-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+    padding: 12px 14px; border-left: 4px solid #1F497D;
+  }
+  .sum-card .val { font-size: 24px; font-weight: 800; color: #1F497D; }
+  .sum-card .lbl { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; margin-top: 2px; }
+  .sum-card.green { border-left-color: #27ae60; }
+  .sum-card.red { border-left-color: #e74c3c; }
+  .sum-card.amber { border-left-color: #f39c12; }
+
+  /* Staff Stats Table */
+  .stats-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .stats-table th {
+    background: #1F497D; color: #fff; padding: 8px 10px; text-align: left; font-size: 12px;
+  }
+  .stats-table td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+  .progress-bar-bg {
+    background: #e2e8f0; height: 8px; border-radius: 4px; overflow: hidden; width: 100%;
+  }
+  .progress-bar-fill { height: 100%; border-radius: 4px; }
+
+  @media (max-width: 700px) {
+    .cal-header-row { font-size: 11px; }
+    .cal-cell { min-height: 85px; padding: 5px; }
+    .assign-pill { font-size: 9.5px; padding: 2px 5px; }
+  }
+</style>
+
+<section class="panel">
+  <!-- Header -->
+  <div class="dv-header">
+    <div>
+      <h2>🗓️ Data Validation Planner</h2>
+      <div class="dv-sub">Schedule and assign staff for monthly Data Validation duties.</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn-blue" onclick="openStaffModal()">➕ Add Staff</button>
+      <a href="{{ url_for('main.export_validation_schedule', month=sel_month) }}" class="btn-green" style="text-decoration:none;">⬇ Download Schedule (Excel)</a>
+      <a href="{{ url_for('main.export_validation_summary', month=sel_month) }}" class="btn-outline" style="text-decoration:none;">⬇ Audit % Summary</a>
+    </div>
+  </div>
+
+  <!-- Staff Badges -->
+  <div class="staff-badges">
+    {% for s in staff %}
+    <div class="staff-card">
+      <div class="staff-card-top">
+        <div class="staff-name">
+          <span class="staff-dot" style="background:{{ s.color }};"></span>
+          <span>{{ s.name }}</span>
+        </div>
+        {% if current_user.has_full_access %}
+        <form method="post" action="{{ url_for('main.delete_validation_staff', staff_id=s.id) }}"
+              onsubmit="return confirm('Remove {{ s.name }} from validation staff?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="staff-del-btn" title="Delete staff">✕</button>
+        </form>
+        {% endif %}
+      </div>
+      <div class="staff-meta">
+        <span><b>{{ s.days_assigned }}</b> Days Assigned</span>
+        <span class="accent-pill" style="background:{{ s.color }}22; color:{{ s.color }}; border:1px solid {{ s.color }}55;">
+          {{ s.color_name }}
+        </span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Month / Year Selector -->
+  <form method="get" class="dv-controls" id="monthForm">
+    <div>
+      <label>Month</label>
+      <select name="month" onchange="this.form.submit()">
+        {% for mnum, mname in months_list %}
+          <option value="{{ mnum }}" {% if mnum == sel_month_num %}selected{% endif %}>{{ mname }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>Year</label>
+      <select name="year" onchange="this.form.submit()">
+        {% for y in years_list %}
+          <option value="{{ y }}" {% if y == sel_year %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="font-size:12px; color:#64748b; margin-left:auto;">
+      💡 Click any day to assign/unassign staff. Weekends (Sat &amp; Sun) are shaded gray.
+    </div>
+  </form>
+
+  <!-- Calendar -->
+  <div class="cal-wrap">
+    <div class="cal-header-row">
+      <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+    </div>
+    <div class="cal-grid">
+      {% for cell in calendar_cells %}
+        {% if cell.day is none %}
+          <div class="cal-cell empty"></div>
+        {% else %}
+          <div class="cal-cell {% if cell.is_weekend %}weekend{% endif %} {% if cell.is_today %}today{% endif %} {% if cell.is_active %}active-day{% endif %}"
+               onclick="openDayModal('{{ cell.iso }}', '{{ cell.day }} {{ sel_month_name }} {{ sel_year }}')">
+            <div class="day-num">
+              <span>{{ cell.day }}</span>
+              {% if cell.is_active %}<span class="active-tag">Active Day</span>{% endif %}
+            </div>
+            {% for a in cell.assignments %}
+              <div class="assign-pill" style="background:{{ a.color }}22; color:#1e293b; border:1px solid {{ a.color }}55;">
+                <span class="mini-dot" style="background:{{ a.color }};"></span>
+                <span>{{ a.name }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Monthly Audit Compliance Section -->
+<section class="panel" style="margin-top:18px;">
+  <h2>📊 Monthly Validation Audit Performance — {{ sel_month_name }} {{ sel_year }}</h2>
+  <div class="summary-grid">
+    <div class="sum-card green">
+      <div class="val">{{ audit_summary.conducted }}</div>
+      <div class="lbl">Conducted Audits</div>
+    </div>
+    <div class="sum-card red">
+      <div class="val">{{ audit_summary.missed }}</div>
+      <div class="lbl">Missed Audits</div>
+    </div>
+    <div class="sum-card amber">
+      <div class="val">{{ audit_summary.compliance_pct }}%</div>
+      <div class="lbl">Compliance Rate</div>
+    </div>
+    <div class="sum-card">
+      <div class="val">{{ audit_summary.total_workdays }}</div>
+      <div class="lbl">Working Days in Month</div>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <table class="stats-table">
+      <tr>
+        <th>Staff Member</th>
+        <th>Days Assigned</th>
+        <th>Conducted</th>
+        <th>Missed</th>
+        <th>Completion %</th>
+      </tr>
+      {% for st in staff_summary %}
+      <tr>
+        <td>
+          <span class="staff-dot" style="background:{{ st.color }}; display:inline-block; margin-right:6px;"></span>
+          <b>{{ st.name }}</b>
+        </td>
+        <td>{{ st.assigned }}</td>
+        <td style="color:#27ae60; font-weight:700;">{{ st.conducted }}</td>
+        <td style="color:#e74c3c; font-weight:700;">{{ st.missed }}</td>
+        <td style="min-width:140px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" style="width:{{ st.pct }}%; background:{{ st.color }};"></div>
+            </div>
+            <span style="font-size:12px; font-weight:700;">{{ st.pct }}%</span>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+
+<!-- Day Assignment Popover -->
+<div id="dayModal" class="assign-popover">
+  <div class="assign-box">
+    <h4 id="dayModalTitle">Assign Staff</h4>
+    <form method="post" action="{{ url_for('main.assign_validation_day') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="assign_date" id="assign_date_input">
+      <input type="hidden" name="month" value="{{ sel_month }}">
+      <div class="assign-list">
+        {% for s in staff %}
+        <label class="assign-item">
+          <input type="checkbox" name="staff_ids" value="{{ s.id }}" id="chk-staff-{{ s.id }}">
+          <span class="staff-dot" style="background:{{ s.color }};"></span>
+          <span>{{ s.name }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="assign-actions">
+        <button type="button" class="btn-outline" onclick="closeDayModal()">Cancel</button>
+        <button type="submit" class="btn-blue">Save Assignments</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add Staff Modal -->
+<div id="staffModal" class="assign-popover">
+  <div class="assign-box">
+    <h4>➕ Add Validation Staff Member</h4>
+    <form method="post" action="{{ url_for('main.add_validation_staff') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="month" value="{{ sel_month }}">
+      <div style="margin-bottom:10px;">
+        <label style="font-size:12px; font-weight:600; color:#475569;">Full Name</label>
+        <input name="name" required placeholder="e.g. Dr. Ali Raza"
+               style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; margin-top:4px;">
+      </div>
+      <div style="margin-bottom:14px;">
+        <label style="font-size:12px; font-weight:600; color:#475569;">Badge Color</label>
+        <select name="color" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; margin-top:4px;">
+          <option value="#27ae60">Green (#27ae60)</option>
+          <option value="#3498db">Blue (#3498db)</option>
+          <option value="#84cc16">Lime Green (#84cc16)</option>
+          <option value="#ec4899">Pink (#ec4899)</option>
+          <option value="#f39c12">Amber (#f39c12)</option>
+          <option value="#8e44ad">Purple (#8e44ad)</option>
+          <option value="#e74c3c">Red (#e74c3c)</option>
+        </select>
+      </div>
+      <div class="assign-actions">
+        <button type="button" class="btn-outline" onclick="closeStaffModal()">Cancel</button>
+        <button type="submit" class="btn-green">Add Staff</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // Existing assignments map from Flask: { 'YYYY-MM-DD': [staff_id, ...] }
+  const dayAssignments = {{ day_assignments_json | tojson | safe }};
+
+  function openDayModal(isoDate, label) {
+    document.getElementById('assign_date_input').value = isoDate;
+    document.getElementById('dayModalTitle').innerText = 'Assign Staff – ' + label;
+
+    // Uncheck all first
+    document.querySelectorAll('#dayModal input[name="staff_ids"]').forEach(chk => chk.checked = false);
+
+    // Check assigned
+    const assigned = dayAssignments[isoDate] || [];
+    assigned.forEach(id => {
+      const el = document.getElementById('chk-staff-' + id);
+      if (el) el.checked = true;
+    });
+
+    document.getElementById('dayModal').classList.add('show');
+  }
+
+  function closeDayModal() {
+    document.getElementById('dayModal').classList.remove('show');
+  }
+
+  function openStaffModal() {
+    document.getElementById('staffModal').classList.add('show');
+  }
+  function closeStaffModal() {
+    document.getElementById('staffModal').classList.remove('show');
+  }
+
+  window.addEventListener('click', function (e) {
+    if (e.target.id === 'dayModal') closeDayModal();
+    if (e.target.id === 'staffModal') closeStaffModal();
+  });
+</script>
+{% endblock %}

@@ -145,3 +145,26 @@ class KpiMonthlyResult(db.Model):
 
     def __repr__(self):
         return f"<KpiMonthlyResult {self.kpi_id} {self.month}>"
+
+# =====================================================
+#  DATA VALIDATION PLANNER MODELS
+# =====================================================
+class ValidationStaff(db.Model):
+    __tablename__ = "validation_staff"
+
+    id         = db.Column(db.Integer, primary_key=True)
+    name       = db.Column(db.String(120), nullable=False)
+    color      = db.Column(db.String(20), nullable=False, default="#27ae60")
+    color_name = db.Column(db.String(40), nullable=False, default="Green")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class ValidationAssignment(db.Model):
+    __tablename__ = "validation_assignments"
+
+    id         = db.Column(db.Integer, primary_key=True)
+    assign_date = db.Column(db.Date, nullable=False, index=True)
+    staff_id   = db.Column(db.Integer, db.ForeignKey("validation_staff.id"), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    staff = db.relationship("ValidationStaff", backref="assignments")
