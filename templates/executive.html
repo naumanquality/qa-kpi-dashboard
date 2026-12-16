@@ -12,22 +12,59 @@
   }
   .dept-link:hover { color: #1abc9c; }
 
-  /* Modal Styles */
+  /* ---------- Modal Styles (Fixed Responsive Size) ---------- */
   .modal {
-    display: none; position: fixed; z-index: 1000; left: 0; top: 0;
-    width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.55);
+    padding: 20px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal.show {
+    display: flex;
   }
   .modal-content {
-    background-color: #fff; margin: 10% auto; padding: 20px;
-    border-radius: 8px; width: 70%; max-width: 800px;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    background-color: #fff;
+    padding: 20px;
+    border-radius: 10px;
+    width: 100%;
+    max-width: 640px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    position: relative;
+  }
+  @media (max-width: 600px) {
+    .modal-content {
+      padding: 14px;
+      max-width: 95%;
+    }
+    .modal-chart-wrap {
+      height: 220px !important;
+    }
+  }
+  .modal-chart-wrap {
+    position: relative;
+    height: 280px;   /* Fixed height so chart never stretches */
+    width: 100%;
   }
   .close-btn {
-    color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer;
+    color: #aaa;
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+    line-height: 1;
   }
   .close-btn:hover { color: #000; }
 
-  /* Department Line Charts Grid */
+  /* ---------- Department Line Charts Grid ---------- */
   .dept-charts-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -68,7 +105,8 @@
   }
   .legend-dot {
     display: inline-block;
-    width: 10px; height: 10px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     margin-right: 4px;
     vertical-align: middle;
@@ -80,6 +118,7 @@
     border-radius: 8px;
     margin-bottom: 10px;
     font-size: 14px;
+    box-sizing: border-box;
   }
 </style>
 
@@ -142,7 +181,7 @@
 </section>
 
 <!-- ===================================================== -->
-<!--  INDIVIDUAL DEPARTMENT LINE CHARTS (NEW SECTION)      -->
+<!--  INDIVIDUAL DEPARTMENT LINE CHARTS                    -->
 <!-- ===================================================== -->
 <section class="panel">
   <h2>📊 Department-wise Monthly Score Trends ({{ year }})</h2>
@@ -155,11 +194,15 @@
     <span><span class="legend-dot" style="background:#7f8c8d;"></span>No Data</span>
   </div>
 
-  <input type="text" id="deptSearch" class="search-box" placeholder="🔍 Search department or focal person..." onkeyup="filterDeptCharts()">
+  <input type="text" id="deptSearch" class="search-box"
+         placeholder="🔍 Search department or focal person..."
+         onkeyup="filterDeptCharts()">
 
   <div class="dept-charts-grid" id="deptChartsGrid">
-    {% for d in depts %}
-    <div class="dept-chart-card" data-dept="{{ d|lower }}" data-officer="{{ ((roster[d] or [''])[0])|lower }}">
+    {% for d in sorted_depts %}
+    <div class="dept-chart-card"
+         data-dept="{{ d|lower }}"
+         data-officer="{{ ((roster[d] or [''])[0])|lower }}">
       <h4>
         <span>{{ d }}</span>
         <span class="officer">{{ (roster[d] or [''])[0] }}</span>
@@ -172,12 +215,14 @@
   </div>
 </section>
 
-<!-- Modal for the Chart (kept from existing version) -->
+<!-- Fixed-size Modal -->
 <div id="trendModal" class="modal">
   <div class="modal-content">
     <span class="close-btn" onclick="closeModal()">&times;</span>
-    <h3 id="modalTitle" style="margin-top: 0;">Department Trend</h3>
-    <canvas id="trendChart" width="400" height="200"></canvas>
+    <h3 id="modalTitle" style="margin-top: 0; color:#1F497D;">Department Trend</h3>
+    <div class="modal-chart-wrap">
+      <canvas id="trendChart"></canvas>
+    </div>
   </div>
 </div>
 
@@ -185,29 +230,37 @@
   // Data passed from Flask
   const chartData = {{ chart_data | tojson | safe }};
   const monthLabels = {{ MONTHS | tojson | safe }};
-  const deptsList = {{ depts | tojson | safe }};
+  const deptsList = {{ sorted_depts | tojson | safe }};
 
-  // Grading colours (same as backend GRADES)
   const GRADE_COLORS = {
-    3: '#27ae60', // Excellent (Green)
-    2: '#f1c40f', // Good (Yellow)
-    1: '#e67e22', // Satisfactory (Amber)
-    0: '#e74c3c', // Unsatisfactory (Red)
+    3: '#27ae60', // Excellent
+    2: '#f1c40f', // Good
+    1: '#e67e22', // Satisfactory
+    0: '#e74c3c', // Unsatisfactory
   };
   const NO_DATA_COLOR = '#7f8c8d';
-  const NO_DATA_BG = 'rgba(127,140,141,0.08)';
 
-  // ---------- Existing Modal Chart ----------
+  // ---------- Modal Chart (same visuals as new charts) ----------
   let myChart = null;
 
   function showTrend(deptName) {
-    document.getElementById('trendModal').style.display = 'block';
-    document.getElementById('modalTitle').innerText = deptName + ' - Score Trend (' + {{ year }} + ')';
+    const modal = document.getElementById('trendModal');
+    modal.classList.add('show');
+    document.getElementById('modalTitle').innerText =
+      deptName + ' – Score Trend (' + {{ year }} + ')';
 
     const ctx = document.getElementById('trendChart').getContext('2d');
     if (myChart) { myChart.destroy(); }
 
     const scores = chartData[deptName] || [];
+    const lastValid = [...scores].reverse().find(s => s !== null);
+    const themeColor = (lastValid !== undefined && lastValid !== null)
+      ? GRADE_COLORS[lastValid]
+      : NO_DATA_COLOR;
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+    gradient.addColorStop(0, themeColor + '55');
+    gradient.addColorStop(1, themeColor + '05');
 
     myChart = new Chart(ctx, {
       type: 'line',
@@ -216,24 +269,30 @@
         datasets: [{
           label: 'Score / 3',
           data: scores,
-          borderColor: '#2980b9',
-          backgroundColor: 'rgba(41, 128, 185, 0.2)',
-          borderWidth: 3,
-          pointBackgroundColor: scores.map(s => s === null ? NO_DATA_COLOR : GRADE_COLORS[s]),
-          pointBorderColor: '#fff',
-          pointBorderWidth: 1.5,
-          pointRadius: 5,
+          borderColor: themeColor,
+          backgroundColor: gradient,
+          borderWidth: 2.5,
+          tension: 0.3,
           fill: true,
-          spanGaps: true
+          spanGaps: true,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          pointBackgroundColor: scores.map(s =>
+            s === null ? NO_DATA_COLOR : GRADE_COLORS[s]
+          ),
+          pointBorderColor: '#fff',
+          pointBorderWidth: 1.5
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          y: { beginAtZero: true, max: 3, ticks: { stepSize: 1 } }
+          y: { beginAtZero: true, max: 3, ticks: { stepSize: 1 } },
+          x: { grid: { display: false } }
         },
         plugins: {
+          legend: { display: false },
           tooltip: {
             callbacks: {
               label: function(context) {
@@ -248,28 +307,26 @@
   }
 
   function closeModal() {
-    document.getElementById('trendModal').style.display = 'none';
+    document.getElementById('trendModal').classList.remove('show');
   }
 
-  window.onclick = function(event) {
+  window.addEventListener('click', function (event) {
     const modal = document.getElementById('trendModal');
-    if (event.target == modal) { closeModal(); }
-  }
+    if (event.target === modal) { closeModal(); }
+  });
 
-  // ---------- NEW: Individual Department Line Charts ----------
+  // ---------- Individual Department Line Charts ----------
   document.addEventListener('DOMContentLoaded', function () {
     const cards = document.querySelectorAll('.dept-chart-card');
 
-    cards.forEach((card, idx) => {
-      const deptName = card.getAttribute('data-dept');
-      // Match exact name case-insensitively against deptsList to fetch right data
-      const matchedName = deptsList.find(d => d.toLowerCase() === deptName);
+    cards.forEach(card => {
+      const deptKey = card.getAttribute('data-dept');
+      const matchedName = deptsList.find(d => d.toLowerCase() === deptKey);
       const scores = (matchedName && chartData[matchedName]) ? chartData[matchedName] : [];
 
       const canvas = card.querySelector('canvas');
       const ctx = canvas.getContext('2d');
 
-      // Build gradient or solid tinted background based on last available score
       const lastValid = [...scores].reverse().find(s => s !== null);
       const themeColor = (lastValid !== undefined && lastValid !== null)
         ? GRADE_COLORS[lastValid]
@@ -294,7 +351,9 @@
             spanGaps: true,
             pointRadius: 4,
             pointHoverRadius: 6,
-            pointBackgroundColor: scores.map(s => s === null ? NO_DATA_COLOR : GRADE_COLORS[s]),
+            pointBackgroundColor: scores.map(s =>
+              s === null ? NO_DATA_COLOR : GRADE_COLORS[s]
+            ),
             pointBorderColor: '#fff',
             pointBorderWidth: 1.2
           }]
@@ -330,15 +389,13 @@
     });
   });
 
-  // ---------- Search Filter for Department Charts ----------
+  // ---------- Search Filter ----------
   function filterDeptCharts() {
     const q = document.getElementById('deptSearch').value.toLowerCase().trim();
-    const cards = document.querySelectorAll('.dept-chart-card');
-    cards.forEach(card => {
+    document.querySelectorAll('.dept-chart-card').forEach(card => {
       const dept = card.getAttribute('data-dept') || '';
       const off = card.getAttribute('data-officer') || '';
-      const match = dept.includes(q) || off.includes(q);
-      card.style.display = match ? '' : 'none';
+      card.style.display = (dept.includes(q) || off.includes(q)) ? '' : 'none';
     });
   }
 </script>

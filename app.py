@@ -164,56 +164,27 @@ def tracker():
     return render_template("tracker.html", rows=rows, tiles=tiles, start=start, end=end)
 
 
-@main_bp.route("/executive")
-@login_required
-def executive():
-    year = request.args.get("year", type=int) or date.today().year
-    roster = build_roster(Department.query.all())
-    depts = sorted(roster.keys())
+    # Sort departments by latest available score (3 Green → 0 Red → None Grey)
+    def _sort_key(dept_name):
+        scores = chart_data.get(dept_name, [])
+        last = next((s for s in reversed(scores) if s is not None), -1)
+        return (-last, dept_name.lower())
 
-    cell = {}
-    for l in KpiLog.query.order_by(KpiLog.date.asc(), KpiLog.time.asc()):
-        ry, rm = reporting_month(l.date)
-        if ry != year:
-            continue
-        k = (l.department, rm)
-        if k not in cell:
-            cell[k] = l
+    sorted_depts = sorted(depts, key=_sort_key)
 
-    today_rep = reporting_month(date.today())
-
-    month_stats = []
-    for m in range(1, 13):
-        entries = [cell[(d, m)] for d in depts if (d, m) in cell]
-        n = len(entries)
-        avg = (sum(x.score for x in entries) / n) if n else 0
-        month_stats.append({"n": n, "avg": round(avg, 2)})
-
-    all_cells = list(cell.values())
-    avg_all = round(sum(x.score for x in all_cells) / len(all_cells), 2) if all_cells else 0
-    ontime = sum(1 for x in all_cells if x.score > 0)
-
-    tiles = {
-        "tracked": len(depts),
-        "received": len(all_cells),
-        "avg": avg_all,
-        "ontime_pct": round(ontime * 100 / len(all_cells)) if all_cells else 0,
-    }
-
-    years = sorted({reporting_month(l.date)[0] for l in KpiLog.query.all()} | {today_rep[0]}, reverse=True)
-
-    chart_data = {}
-    for d in depts:
-        d_scores = []
-        for m in range(1, 13):
-            log_entry = cell.get((d, m))
-            d_scores.append(log_entry.score if log_entry else None)
-        chart_data[d] = d_scores
-
-    return render_template("executive.html", year=year, years=years, depts=depts,
-                           roster=roster, cell=cell, today_rep=today_rep,
-                           month_stats=month_stats, tiles=tiles,
-                           chart_data=chart_data)
+    return render_template(
+        "executive.html",
+        year=year,
+        years=years,
+        depts=depts,
+        sorted_depts=sorted_depts,
+        roster=roster,
+        cell=cell,
+        today_rep=today_rep,
+        month_stats=month_stats,
+        tiles=tiles,
+        chart_data=chart_data,
+    )
 
 
 @main_bp.route("/departments", methods=["GET", "POST"])
