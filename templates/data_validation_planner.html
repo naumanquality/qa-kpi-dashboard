@@ -8,7 +8,6 @@
   .dv-header h2 { margin: 0; color: #1F497D; }
   .dv-sub { color: #64748b; font-size: 13px; margin-top: 4px; }
 
-  /* Staff Legend / Badges */
   .staff-badges {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -47,7 +46,6 @@
   }
   .staff-del-btn:hover { color: #e74c3c; }
 
-  /* Controls bar */
   .dv-controls {
     display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
     background: #f8fafc; padding: 12px 14px; border-radius: 10px;
@@ -63,7 +61,6 @@
   .btn-outline { background: #fff; color: #1F497D; border: 1px solid #cbd5e1; padding: 8px 14px; border-radius: 7px; font-weight: 600; cursor: pointer; font-size: 13px; }
   .btn-green:hover, .btn-blue:hover { opacity: 0.92; }
 
-  /* Calendar Grid */
   .cal-wrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
   .cal-header-row {
     display: grid; grid-template-columns: repeat(7, 1fr);
@@ -109,7 +106,6 @@
     width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
   }
 
-  /* Popover assignment modal */
   .assign-popover {
     display: none; position: fixed; z-index: 2000;
     inset: 0; background: rgba(15,23,42,0.35);
@@ -118,10 +114,10 @@
   .assign-popover.show { display: flex; }
   .assign-box {
     background: #fff; border-radius: 10px; padding: 18px;
-    width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    width: 100%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
   }
   .assign-box h4 { margin: 0 0 10px 0; color: #1F497D; font-size: 15px; }
-  .assign-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; max-height: 240px; overflow-y: auto; }
+  .assign-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; max-height: 220px; overflow-y: auto; }
   .assign-item {
     display: flex; align-items: center; gap: 9px;
     padding: 7px 9px; border-radius: 7px; border: 1px solid #e2e8f0;
@@ -131,7 +127,6 @@
   .assign-item input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
   .assign-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-  /* Summary Cards */
   .summary-grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 12px; margin-bottom: 16px;
@@ -146,7 +141,6 @@
   .sum-card.red { border-left-color: #e74c3c; }
   .sum-card.amber { border-left-color: #f39c12; }
 
-  /* Staff Stats Table */
   .stats-table { width: 100%; border-collapse: collapse; font-size: 13px; }
   .stats-table th {
     background: #1F497D; color: #fff; padding: 8px 10px; text-align: left; font-size: 12px;
@@ -165,7 +159,6 @@
 </style>
 
 <section class="panel">
-  <!-- Header -->
   <div class="dv-header">
     <div>
       <h2>🗓️ Data Validation Planner</h2>
@@ -178,7 +171,6 @@
     </div>
   </div>
 
-  <!-- Staff Badges -->
   <div class="staff-badges">
     {% for s in staff %}
     <div class="staff-card">
@@ -205,7 +197,6 @@
     {% endfor %}
   </div>
 
-  <!-- Month / Year Selector -->
   <form method="get" class="dv-controls" id="monthForm">
     <div>
       <label>Month</label>
@@ -224,11 +215,10 @@
       </select>
     </div>
     <div style="font-size:12px; color:#64748b; margin-left:auto;">
-      💡 Click any day to assign/unassign staff. Weekends (Sat &amp; Sun) are shaded gray.
+      💡 Click any day to assign/unassign staff &amp; department. Weekends (Sat &amp; Sun) are shaded gray.
     </div>
   </form>
 
-  <!-- Calendar -->
   <div class="cal-wrap">
     <div class="cal-header-row">
       <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
@@ -257,7 +247,6 @@
   </div>
 </section>
 
-<!-- Monthly Audit Compliance Section -->
 <section class="panel" style="margin-top:18px;">
   <h2>📊 Monthly Validation Audit Performance — {{ sel_month_name }} {{ sel_year }}</h2>
   <div class="summary-grid">
@@ -311,14 +300,26 @@
   </div>
 </section>
 
-<!-- Day Assignment Popover -->
+<!-- Day Assignment Popover with Department / Area selection -->
 <div id="dayModal" class="assign-popover">
   <div class="assign-box">
-    <h4 id="dayModalTitle">Assign Staff</h4>
+    <h4 id="dayModalTitle">Assign Staff &amp; Department</h4>
     <form method="post" action="{{ url_for('main.assign_validation_day') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="assign_date" id="assign_date_input">
       <input type="hidden" name="month" value="{{ sel_month }}">
+
+      <!-- Department / Area selection -->
+      <div style="margin-bottom:12px;">
+        <label style="font-size:12px; font-weight:600; color:#475569;">Department / Area</label>
+        <select name="area" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; margin-top:4px;" required>
+          <option value="">— Select Department / Area —</option>
+          {% for a in areas %}
+            <option value="{{ a }}">{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
       <div class="assign-list">
         {% for s in staff %}
         <label class="assign-item">
@@ -336,7 +337,6 @@
   </div>
 </div>
 
-<!-- Add Staff Modal -->
 <div id="staffModal" class="assign-popover">
   <div class="assign-box">
     <h4>➕ Add Validation Staff Member</h4>
@@ -369,17 +369,14 @@
 </div>
 
 <script>
-  // Existing assignments map from Flask: { 'YYYY-MM-DD': [staff_id, ...] }
   const dayAssignments = {{ day_assignments_json | tojson | safe }};
 
   function openDayModal(isoDate, label) {
     document.getElementById('assign_date_input').value = isoDate;
-    document.getElementById('dayModalTitle').innerText = 'Assign Staff – ' + label;
+    document.getElementById('dayModalTitle').innerText = 'Assign Staff & Department – ' + label;
 
-    // Uncheck all first
     document.querySelectorAll('#dayModal input[name="staff_ids"]').forEach(chk => chk.checked = false);
 
-    // Check assigned
     const assigned = dayAssignments[isoDate] || [];
     assigned.forEach(id => {
       const el = document.getElementById('chk-staff-' + id);

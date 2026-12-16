@@ -25,11 +25,33 @@ from auth import auth_bp, full_access_required
 from kpi_logic import GRADES, PENDING_COLOR, MONTHS_SHORT, grade_for_date, reporting_month, build_roster
 from report_export import build_report_xlsx
 
-# 🔧 VERCEL PATCH: Detect environment
 IS_VERCEL = bool(os.environ.get("VERCEL"))
-
-# Main Blueprint
 main_bp = Blueprint("main", __name__)
+
+
+# =====================================================
+#  MASTER AREA / DEPARTMENT LIST (used by KPI Register & Planner)
+# =====================================================
+AREA_LIST = [
+    "Adm", "All Clinical Depts.", "All Med Depts.", "All Surgical Depts",
+    "Anesthesia", "Breast Surg", "CCM", "CSSD", "Derma", "Emergency Medicine",
+    "ENT", "Eye", "Family Medicine (PHC)", "Gastro", "Gynea & Obs",
+    "HMS", "Log & SP Svcs", "Med Onco", "Neonatology", "Neuro Surg", "Nursing",
+    "Orthopedics", "Pain Management Clinic", "Paramedics", "Pathology",
+    "Peads", "Pharmacy", "Plastic Surg", "Radiation Onco", "Radiology",
+    "Rehab", "Spine Surg", "Thoracic Surg", "Trg",
+    "Gastro/Endo", "Matron Office", "Plastic Surgery", "Breast Surgery",
+    "Rehab Medicine", "SMO Gynae & Paeds", "Anes", "SMO A & E",
+    "MO/IC Med Store", "SMO OT Complex", "Staff Surg Male", "SMO OPD",
+    "SMO Offrs Tower", "Adm Offr (P&A)", "Trg Offr", "GSO-II Paramedics",
+    "Gynae", "Dermatology", "Spine Surgery", "Staff Surg Female",
+    "Stat Offr", "MO/IC EM Eqpt", "CSO", "Gen Surg", "Coy Comd (Mil)",
+    "Pain Mgmt Clinic", "Vascular", "Ortho", "Neuro Surgery", "Coy Comd (Civ)",
+    "Emer Medicine", "GSO-HMS", "MTO", "Messing Offr", "Bio Med Offr",
+    "Thoracic Surgery", "SMO Sldr Tower", "Surg OPD", "SMO Rad Onc",
+    "Paeds / Neonatology", "Nutrition",
+]
+AREAS = sorted(set(AREA_LIST))
 
 
 # =====================================================
@@ -392,17 +414,7 @@ def kpi_register():
 
         return redirect(url_for("main.kpi_register"))
 
-    depts = [
-        "NEW_DEPT",
-        "Adm", "All Clinical Depts.", "All Med Depts.", "All Surgical Depts",
-        "Anesthesia", "Breast Surg", "CCM", "CSSD", "Derma", "Emergency Medicine",
-        "ENT", "Eye", "Family Medicine (PHC)", "Gastro", "Gynea & Obs",
-        "HMS", "Log & SP Svcs", "Med Onco", "Neonatology", "Neuro Surg", "Nursing",
-        "Orthopedics", "Pain Management Clinic", "Paramedics", "Pathology",
-        "Peads", "Pharmacy", "Plastic Surg", "Radiation Onco", "Radiology",
-        "Rehab", "Spine Surg", "Thoracic Surg", "Trg",
-    ]
-
+    depts = ["NEW_DEPT"] + AREAS
     registered_kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
 
     max_num = 0
@@ -412,12 +424,11 @@ def kpi_register():
             max_num = max(max_num, int(parts))
 
     next_kpi_num = max_num + 1
-
     return render_template("kpi_register.html", depts=depts, registered=registered_kpis, next_kpi_num=next_kpi_num)
 
 
 # =====================================================
-#  KPI TRACKER ROUTES (FIXED FOR POSTGRES INTEGER TYPE)
+#  KPI TRACKER ROUTES (PostgreSQL int fix)
 # =====================================================
 @main_bp.route("/kpi-tracker", methods=["GET", "POST"])
 @login_required
@@ -431,7 +442,6 @@ def kpi_tracker():
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker"))
 
-        # 🔧 CRITICAL FIX: Convert kpi_id to int BEFORE any DB query
         kpi_id_raw = request.form.get("kpi_id")
         try:
             kpi_id = int(kpi_id_raw)
@@ -445,7 +455,6 @@ def kpi_tracker():
         remarks = request.form.get("remarks", "").strip()
 
         try:
-            # kpi_id is now guaranteed to be int
             existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
             if existing:
                 existing.result_value = res_val
@@ -478,7 +487,6 @@ def kpi_tracker():
         query = query.filter(KpiRegister.department == sel_dept)
 
     kpis = query.order_by(KpiRegister.kpi_id).all()
-    # Ensure results dict uses int keys to match KpiRegister.id
     results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
     depts = [d[0] for d in db.session.query(KpiRegister.department).distinct().all()]
     depts.sort()
@@ -508,10 +516,7 @@ def leadership_dashboard():
     )
 
     kpis = KpiRegister.query.all()
-    results = {
-        int(r.kpi_id): r
-        for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()
-    }
+    results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
 
     total_kpis = len(kpis)
     clinical_kpis = sum(1 for k in kpis if k.kpi_type == 'Clinical')
@@ -708,7 +713,7 @@ def export_submission_logs():
 
 
 # =====================================================
-#  DATA VALIDATION PLANNER ROUTES
+#  DATA VALIDATION PLANNER ROUTES (with Area/Department)
 # =====================================================
 DEFAULT_VALIDATION_STAFF = [
     ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
@@ -763,12 +768,15 @@ def data_validation_planner():
 
     by_day = {}
     day_assignments_json = {}
+    area_assignments_json = {}
     for a in assigns:
         if a.staff_id not in staff_ids:
             continue
         iso = a.assign_date.isoformat()
         by_day.setdefault(iso, []).append(a.staff)
         day_assignments_json.setdefault(iso, []).append(a.staff_id)
+        if getattr(a, "area", None):
+            area_assignments_json[iso] = a.area
 
     days_per_staff = {}
     for a in assigns:
@@ -803,6 +811,7 @@ def data_validation_planner():
                 "is_today": is_today,
                 "is_active": is_active,
                 "assignments": by_day.get(iso, []),
+                "area": area_assignments_json.get(iso),
             })
 
     workdays_total = sum(
@@ -850,6 +859,8 @@ def data_validation_planner():
         years_list=years_list,
         months_list=months_list,
         day_assignments_json=day_assignments_json,
+        area_assignments_json=area_assignments_json,
+        areas=AREAS,
         audit_summary={
             "conducted": conducted,
             "missed": missed,
@@ -865,6 +876,7 @@ def data_validation_planner():
 def assign_validation_day():
     iso_date = request.form.get("assign_date", "").strip()
     month_str = request.form.get("month", "").strip()
+    area = request.form.get("area", "").strip()
     selected_ids = request.form.getlist("staff_ids")
 
     try:
@@ -877,7 +889,11 @@ def assign_validation_day():
         ValidationAssignment.query.filter_by(assign_date=d_obj).delete()
         for sid in selected_ids:
             try:
-                db.session.add(ValidationAssignment(assign_date=d_obj, staff_id=int(sid)))
+                db.session.add(ValidationAssignment(
+                    assign_date=d_obj,
+                    staff_id=int(sid),
+                    area=area or None
+                ))
             except ValueError:
                 pass
         db.session.commit()
@@ -947,8 +963,11 @@ def export_validation_schedule():
     ).all()
 
     by_day = {}
+    area_by_day = {}
     for a in assigns:
         by_day.setdefault(a.assign_date, []).append(a.staff.name)
+        if getattr(a, "area", None):
+            area_by_day[a.assign_date] = a.area
 
     from openpyxl import Workbook
     from io import BytesIO
@@ -956,12 +975,13 @@ def export_validation_schedule():
     ws = wb.active
     ws.title = f"Schedule {sel_month}"
     ws.append([f"Data Validation Schedule – {MONTH_NAMES[sel_month_num-1]} {sel_year}"])
-    ws.append(["Date", "Day", "Staff Assigned"])
+    ws.append(["Date", "Day", "Department / Area", "Staff Assigned"])
     for d in range(1, last_day_num + 1):
         d_obj = date(sel_year, sel_month_num, d)
         ws.append([
             d_obj.isoformat(),
             d_obj.strftime("%A"),
+            area_by_day.get(d_obj, "—"),
             ", ".join(by_day.get(d_obj, [])) or "—"
         ])
     buf = BytesIO()

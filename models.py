@@ -113,7 +113,7 @@ class KpiRegister(db.Model):
     __tablename__ = "kpi_register"
 
     id          = db.Column(db.Integer, primary_key=True)
-    kpi_id      = db.Column(db.String(50), nullable=False)     # e.g. "CL-GEN-01"
+    kpi_id      = db.Column(db.String(50), nullable=False)     # e.g. "KPI-01"
     kpi_type    = db.Column(db.String(20), nullable=False)     # "Clinical" or "Non-Clinical"
     category    = db.Column(db.String(120), nullable=False)
     department  = db.Column(db.String(120), nullable=False)
@@ -169,9 +169,10 @@ class ValidationAssignment(db.Model):
     id          = db.Column(db.Integer, primary_key=True)
     assign_date = db.Column(db.Date, nullable=False, index=True)
     staff_id    = db.Column(db.Integer, db.ForeignKey("validation_staff.id"), nullable=False)
+    area        = db.Column(db.String(120), nullable=True)          # ✅ NEW: Department / Area
     created_at  = db.Column(db.DateTime, default=datetime.utcnow)
 
     staff = db.relationship("ValidationStaff", backref="assignments")
 
     def __repr__(self):
-        return f"<ValidationAssignment {self.assign_date} -> staff={self.staff_id}>"
+        return f"<ValidationAssignment {self.assign_date} -> staff={self.staff_id} area={self.area}>"
