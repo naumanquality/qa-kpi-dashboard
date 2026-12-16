@@ -98,9 +98,14 @@ def upload():
             score=g["score"], grade_label=g["label"], band=g["band"],
             action=g["action"], submitted_by=current_user.username,
         )
-        db.session.add(log)
-        db.session.commit()
-        flash(f"Saved: {dept} – Score {g['score']} ({g['label']})", "success")
+        try:
+            db.session.add(log)
+            db.session.commit()
+            flash(f"Saved: {dept} – Score {g['score']} ({g['label']})", "success")
+        except Exception as e:
+            db.session.rollback()
+            print(f"Upload save error: {e}")
+            flash(f"Save failed: {e}", "error")
         return redirect(url_for("main.upload", month=d.strftime("%Y-%m")))
 
     today = date.today()
@@ -239,26 +244,34 @@ def departments():
             if not (name and officer):
                 flash("Department name and officer are required.", "error")
             else:
-                dept = Department.query.filter(func.lower(Department.name) == name.lower()).first()
-                if dept:
-                    dept.officer = officer
-                    dept.status = "ACTIVE"
-                    flash(f"Department '{name}' updated.", "success")
-                else:
-                    db.session.add(Department(name=name, officer=officer, status="ACTIVE"))
-                    flash(f"Department '{name}' added.", "success")
-                db.session.commit()
+                try:
+                    dept = Department.query.filter(func.lower(Department.name) == name.lower()).first()
+                    if dept:
+                        dept.officer = officer
+                        dept.status = "ACTIVE"
+                        flash(f"Department '{name}' updated.", "success")
+                    else:
+                        db.session.add(Department(name=name, officer=officer, status="ACTIVE"))
+                        flash(f"Department '{name}' added.", "success")
+                    db.session.commit()
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f"Could not save department: {e}", "error")
             return redirect(url_for("main.departments"))
 
         elif action == "delete":
             name = request.form.get("name", "").strip()
-            dept = Department.query.filter_by(name=name).first()
-            if dept:
-                dept.status = "DELETED"
-            else:
-                db.session.add(Department(name=name, officer="", status="DELETED"))
-            db.session.commit()
-            flash(f"Department '{name}' removed from active roster.", "success")
+            try:
+                dept = Department.query.filter_by(name=name).first()
+                if dept:
+                    dept.status = "DELETED"
+                else:
+                    db.session.add(Department(name=name, officer="", status="DELETED"))
+                db.session.commit()
+                flash(f"Department '{name}' removed from active roster.", "success")
+            except Exception as e:
+                db.session.rollback()
+                flash(f"Could not delete department: {e}", "error")
             return redirect(url_for("main.departments"))
 
     roster = build_roster(Department.query.all())
@@ -326,13 +339,17 @@ def kpi_register():
             if not all([k_id, k_type, category, dept, desc, thresh]):
                 flash("All fields are required.", "error")
             else:
-                new_kpi = KpiRegister(
-                    kpi_id=k_id, kpi_type=k_type, category=category,
-                    department=dept, description=desc, threshold=thresh
-                )
-                db.session.add(new_kpi)
-                db.session.commit()
-                flash(f"KPI {k_id} successfully registered.", "success")
+                try:
+                    new_kpi = KpiRegister(
+                        kpi_id=k_id, kpi_type=k_type, category=category,
+                        department=dept, description=desc, threshold=thresh
+                    )
+                    db.session.add(new_kpi)
+                    db.session.commit()
+                    flash(f"KPI {k_id} successfully registered.", "success")
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f"KPI save error: {e}", "error")
 
         elif action == "edit":
             kpi_db_id = request.form.get("kpi_db_id")
@@ -353,17 +370,25 @@ def kpi_register():
                 k.department = request.form.get("department")
                 k.description = request.form.get("description", "").strip()
                 k.threshold = request.form.get("threshold", "").strip()
-                db.session.commit()
-                flash("KPI updated successfully.", "success")
+                try:
+                    db.session.commit()
+                    flash("KPI updated successfully.", "success")
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f"KPI update error: {e}", "error")
 
         elif action == "delete":
             kpi_db_id = request.form.get("kpi_db_id")
             k = KpiRegister.query.get(kpi_db_id)
             if k:
-                KpiMonthlyResult.query.filter_by(kpi_id=k.id).delete()
-                db.session.delete(k)
-                db.session.commit()
-                flash("KPI deleted successfully.", "success")
+                try:
+                    KpiMonthlyResult.query.filter_by(kpi_id=k.id).delete()
+                    db.session.delete(k)
+                    db.session.commit()
+                    flash("KPI deleted successfully.", "success")
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f"KPI delete error: {e}", "error")
 
         return redirect(url_for("main.kpi_register"))
 
@@ -392,7 +417,7 @@ def kpi_register():
 
 
 # =====================================================
-#  KPI TRACKER ROUTES
+#  KPI TRACKER ROUTES (WITH ROLLBACK FIX)
 # =====================================================
 @main_bp.route("/kpi-tracker", methods=["GET", "POST"])
 @login_required
@@ -401,7 +426,7 @@ def kpi_tracker():
     sel_month = request.args.get("month") or today.strftime("%Y-%m")
     sel_dept = request.args.get("department", "All")
 
-  if request.method == "POST":
+    if request.method == "POST":
         if not current_user.has_full_access and current_user.role != ROLE_FOCAL_PERSON:
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker"))
@@ -431,11 +456,10 @@ def kpi_tracker():
 
             db.session.commit()
             flash("Result saved successfully.", "success")
-
         except Exception as e:
             db.session.rollback()
-            print(f"KPI save error: {e}")
-            flash(f"Could not save result: {str(e)}", "error")
+            print(f"KPI tracker save error: {e}")
+            flash(f"Could not save result: {e}", "error")
 
         return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
@@ -840,14 +864,19 @@ def assign_validation_day():
         flash("Invalid date.", "error")
         return redirect(url_for("main.data_validation_planner", month=month_str))
 
-    ValidationAssignment.query.filter_by(assign_date=d_obj).delete()
-    for sid in selected_ids:
-        try:
-            db.session.add(ValidationAssignment(assign_date=d_obj, staff_id=int(sid)))
-        except ValueError:
-            pass
-    db.session.commit()
-    flash(f"Assignments updated for {iso_date}.", "success")
+    try:
+        ValidationAssignment.query.filter_by(assign_date=d_obj).delete()
+        for sid in selected_ids:
+            try:
+                db.session.add(ValidationAssignment(assign_date=d_obj, staff_id=int(sid)))
+            except ValueError:
+                pass
+        db.session.commit()
+        flash(f"Assignments updated for {iso_date}.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Could not save assignments: {e}", "error")
+
     return redirect(url_for("main.data_validation_planner", month=month_str))
 
 
@@ -861,10 +890,14 @@ def add_validation_staff():
     if not name:
         flash("Staff name is required.", "error")
     else:
-        cname = COLOR_NAMES.get(color.lower(), "Custom")
-        db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
-        db.session.commit()
-        flash(f"Staff '{name}' added.", "success")
+        try:
+            cname = COLOR_NAMES.get(color.lower(), "Custom")
+            db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
+            db.session.commit()
+            flash(f"Staff '{name}' added.", "success")
+        except Exception as e:
+            db.session.rollback()
+            flash(f"Could not add staff: {e}", "error")
     return redirect(url_for("main.data_validation_planner", month=month_str))
 
 
@@ -873,10 +906,14 @@ def add_validation_staff():
 def delete_validation_staff(staff_id):
     s = ValidationStaff.query.get(staff_id)
     if s:
-        ValidationAssignment.query.filter_by(staff_id=staff_id).delete()
-        db.session.delete(s)
-        db.session.commit()
-        flash(f"Staff '{s.name}' removed.", "success")
+        try:
+            ValidationAssignment.query.filter_by(staff_id=staff_id).delete()
+            db.session.delete(s)
+            db.session.commit()
+            flash(f"Staff '{s.name}' removed.", "success")
+        except Exception as e:
+            db.session.rollback()
+            flash(f"Could not remove staff: {e}", "error")
     return redirect(url_for("main.data_validation_planner"))
 
 
@@ -1039,7 +1076,7 @@ def create_app():
             _ensure_default_validation_staff()
         except Exception as e:
             print(f"DB init error: {e}")
-            raise
+            db.session.rollback()
 
     @app.context_processor
     def inject_globals():
@@ -1074,7 +1111,7 @@ def _seed_admin():
     db.session.commit()
 
 
-# 🔧 VERCEL PATCH: Add top-level app instance for Vercel detection
+# 🔧 VERCEL PATCH: Top-level app instance for Vercel detection
 app = create_app()
 
 if __name__ == "__main__":
