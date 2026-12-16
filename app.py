@@ -417,7 +417,7 @@ def kpi_register():
 
 
 # =====================================================
-#  KPI TRACKER ROUTES (WITH ROLLBACK FIX)
+#  KPI TRACKER ROUTES (FIXED FOR POSTGRES INTEGER TYPE)
 # =====================================================
 @main_bp.route("/kpi-tracker", methods=["GET", "POST"])
 @login_required
@@ -431,7 +431,14 @@ def kpi_tracker():
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker"))
 
-        kpi_id = request.form.get("kpi_id")
+        # 🔧 FIX: Convert kpi_id to int for PostgreSQL
+        kpi_id_raw = request.form.get("kpi_id")
+        try:
+            kpi_id = int(kpi_id_raw)
+        except (TypeError, ValueError):
+            flash("Invalid KPI ID.", "error")
+            return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
+
         res_val = request.form.get("result_value", "").strip()
         status = request.form.get("status")
         source = request.form.get("data_source")
@@ -470,7 +477,8 @@ def kpi_tracker():
         query = query.filter(KpiRegister.department == sel_dept)
 
     kpis = query.order_by(KpiRegister.kpi_id).all()
-    results = {r.kpi_id: r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
+    # Map results by int kpi_id (matching model's integer FK)
+    results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
     depts = [d[0] for d in db.session.query(KpiRegister.department).distinct().all()]
     depts.sort()
 
@@ -500,7 +508,7 @@ def leadership_dashboard():
 
     kpis = KpiRegister.query.all()
     results = {
-        r.kpi_id: r
+        int(r.kpi_id): r
         for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()
     }
 
@@ -631,7 +639,7 @@ def export_kpi_tracker():
         query = query.filter(KpiRegister.department == sel_dept)
     kpis = query.order_by(KpiRegister.kpi_id).all()
 
-    results = {r.kpi_id: r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
+    results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
 
     wb = Workbook()
     ws = wb.active
