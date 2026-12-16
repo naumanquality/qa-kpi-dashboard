@@ -80,10 +80,6 @@ class KpiLog(db.Model):
     submitted_by = db.Column(db.String(80), nullable=True)
     logged_at    = db.Column(db.DateTime, default=datetime.utcnow)
 
-    @property
-    def key(self):
-        return f"{self.date.isoformat()} {self.time}"
-
 
 class KpiRegister(db.Model):
     __tablename__ = "kpi_register"
