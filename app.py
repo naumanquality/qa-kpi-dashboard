@@ -424,22 +424,87 @@ def kpi_tracker():
                            sel_month=sel_month, sel_dept=sel_dept, depts=depts)
 
 
+
+import re
+
+def _parse_threshold_number(thresh_str):
+    """
+    Extract a numeric target from strings like '>95%', '100%', '≥ 80%', '≤ 5%'.
+    Returns (operator, value) where operator in {'>', '>=', '<', '<='}.
+    """
+    if not thresh_str:
+        return None, None
+    s = str(thresh_str).strip().replace('≥', '>=').replace('≤', '<=')
+    m = re.search(r'(>=|<=|>|<)?\s*([0-9]+(?:\.[0-9]+)?)', s)
+    if not m:
+        return None, None
+    op = m.group(1) or '>'
+    val = float(m.group(2))
+    return op, val
+
+
+def _is_below_threshold(status, result_value, thresh_str):
+    """Determine if a KPI result is below target / needs red highlight."""
+    if status in ('Below Threshold', 'Unsatisfactory'):
+        return True
+    if status in ('Achieved', 'Above Threshold'):
+        return False
+    # Try numeric comparison as fallback
+    try:
+        rv = float(str(result_value).replace('%', '').strip())
+    except (TypeError, ValueError):
+        return False
+    op, tv = _parse_threshold_number(thresh_str)
+    if tv is None:
+        return False
+    if op == '>=':
+        return rv < tv
+    if op == '>':
+        return rv <= tv
+    if op == '<=':
+        return rv > tv
+    if op == '<':
+        return rv >= tv
+    return False
+
 @main_bp.route("/leadership-dashboard")
 @login_required
 def leadership_dashboard():
     today = date.today()
     sel_month = request.args.get("month") or today.strftime("%Y-%m")
-    months_db = db.session.query(KpiMonthlyResult.month).distinct().order_by(KpiMonthlyResult.month.desc()).all()
-    available_months = sorted({m[0] for m in months_db if m[0]} | {today.strftime("%Y-%m")}, reverse=True)
+    year_str = sel_month[:4]
+
+    months_db = (
+        db.session.query(KpiMonthlyResult.month)
+        .distinct()
+        .order_by(KpiMonthlyResult.month.desc())
+        .all()
+    )
+    available_months = sorted(
+        {m[0] for m in months_db if m[0]} | {today.strftime("%Y-%m")},
+        reverse=True,
+    )
+
     kpis = KpiRegister.query.all()
-    results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
+    results_this_month = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
+    all_year_results = KpiMonthlyResult.query.filter(KpiMonthlyResult.month.like(f"{year_str}-%")).all()
+    year_map = {}   # (kpi_id, month_num) -> result
+    for r in all_year_results:
+        try:
+            mnum = int(r.month.split("-")[1])
+            year_map[(int(r.kpi_id), mnum)] = r
+        except Exception:
+            pass
+
     total_kpis = len(kpis)
     clinical_kpis = sum(1 for k in kpis if k.kpi_type == 'Clinical')
     non_clinical_kpis = sum(1 for k in kpis if k.kpi_type == 'Non-Clinical')
+
     achieved = below = above = pending = 0
     exceptions = []
+
     for k in kpis:
-        res = results.get(k.id)
+        res = results_this_month.get(k.id)
         if not res or res.status in ['Data Pending', 'Not Applicable']:
             pending += 1
             continue
@@ -453,38 +518,85 @@ def leadership_dashboard():
             exceptions.append({'kpi': k, 'res': res})
         elif res.status == 'Under Review':
             exceptions.append({'kpi': k, 'res': res})
+
     completeness = round(((total_kpis - pending) / total_kpis * 100), 1) if total_kpis > 0 else 0
+
     status_data = {
         'labels': ['Achieved', 'Below Threshold', 'Above Threshold', 'Pending / Incomplete', 'Under Review'],
         'data': [achieved, below, above, pending,
-                 sum(1 for k in kpis if results.get(k.id) and results.get(k.id).status == 'Under Review')],
+                 sum(1 for k in kpis if results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Under Review')],
         'colors': ['#27ae60', '#e74c3c', '#f39c12', '#7f8c8d', '#3498db'],
     }
-    clinical_achieved = sum(1 for k in kpis if k.kpi_type == 'Clinical' and results.get(k.id) and results.get(k.id).status == 'Achieved')
-    non_clinical_achieved = sum(1 for k in kpis if k.kpi_type == 'Non-Clinical' and results.get(k.id) and results.get(k.id).status == 'Achieved')
+
+    clinical_achieved = sum(1 for k in kpis if k.kpi_type == 'Clinical' and results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Achieved')
+    non_clinical_achieved = sum(1 for k in kpis if k.kpi_type == 'Non-Clinical' and results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Achieved')
     compare_data = {
         'clinical': {'total': clinical_kpis, 'achieved': clinical_achieved},
         'non_clinical': {'total': non_clinical_kpis, 'achieved': non_clinical_achieved},
     }
+
     categories = {}
     for k in kpis:
         cat = k.category
         categories.setdefault(cat, {'total': 0, 'achieved': 0})
         categories[cat]['total'] += 1
-        if results.get(k.id) and results.get(k.id).status == 'Achieved':
+        if results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Achieved':
             categories[cat]['achieved'] += 1
+
     try:
         sel_label = datetime.strptime(sel_month, "%Y-%m").strftime("%B %Y")
     except ValueError:
         sel_label = sel_month
+
+    # ===== BUILD HEATMAP ROWS (grouped by category) =====
+    grouped = {}
+    for k in sorted(kpis, key=lambda x: (x.category or "", x.kpi_id or "")):
+        cat = k.category or "Uncategorised"
+        grouped.setdefault(cat, [])
+
+        month_cells = []
+        for mnum in range(1, 13):
+            r = year_map.get((k.id, mnum))
+            if not r or not r.result_value:
+                month_cells.append({
+                    "display": "—", "is_below": False, "is_good": False
+                })
+                continue
+
+            rv = r.result_value
+            is_below = _is_below_threshold(r.status, rv, k.threshold)
+            is_good = (r.status == 'Achieved') or (not is_below and r.status not in ('Data Pending', 'Not Applicable'))
+
+            try:
+                disp = str(int(float(rv))) if float(rv).is_integer() else rv
+            except Exception:
+                disp = rv
+
+            month_cells.append({
+                "display": disp,
+                "is_below": is_below,
+                "is_good": is_good,
+            })
+
+        grouped[cat].append({
+            "kpi_id": k.kpi_id,
+            "description": k.description,
+            "threshold": k.threshold,
+            "months": month_cells,
+        })
+
+    # Preserve nice category order if numeric prefix exists
+    heatmap_rows = sorted(grouped.items(), key=lambda kv: kv[0].lower())
+
     return render_template(
         "leadership.html",
         total=total_kpis, clinical=clinical_kpis, non_clinical=non_clinical_kpis,
         achieved=achieved, below=below, above=above, pending=pending,
         completeness=completeness, exceptions=exceptions,
         status_data=status_data, compare_data=compare_data,
-        categories=categories, kpis=kpis, results=results,
+        categories=categories, kpis=kpis, results=results_this_month,
         sel_month=sel_month, sel_label=sel_label, available_months=available_months,
+        heatmap_rows=heatmap_rows,
     )
 
 

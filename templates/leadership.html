@@ -1,10 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
-<!-- Load Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <style>
-  /* Custom Executive Dashboard Styling */
   .exec-header {
     background: linear-gradient(135deg, #1F497D, #163a63);
     color: white; padding: 20px; border-radius: 12px; margin-bottom: 20px;
@@ -14,7 +12,6 @@
   .exec-header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
   .exec-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.85; }
 
-  /* Month selector */
   .month-form { margin: 0 0 10px 0; text-align: right; }
   .month-form label {
     display: block; color: #fff; font-size: 11px; letter-spacing: .5px;
@@ -24,12 +21,9 @@
     min-width: 200px; padding: 9px 12px; border-radius: 8px;
     border: 1px solid rgba(255,255,255,.45);
     background: rgba(255,255,255,.15); color: #fff;
-    font-weight: 700; font-size: 14px; cursor: pointer;
-    outline: none;
+    font-weight: 700; font-size: 14px; cursor: pointer; outline: none;
   }
-  .month-form select:hover { background: rgba(255,255,255,.25); }
-  .month-form select:focus { border-color: #e8c766; }
-  .month-form select option { color: #1d2733; background: #ffffff; }
+  .month-form select option { color: #1d2733; background: #fff; }
 
   .kpi-grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -44,7 +38,6 @@
   .kpi-card.red { border-left-color: #e74c3c; }
   .kpi-card.orange { border-left-color: #f39c12; }
   .kpi-card.grey { border-left-color: #7f8c8d; }
-
   .kpi-card .value { font-size: 28px; font-weight: bold; color: #1F497D; margin-bottom: 5px; }
   .kpi-card .label { font-size: 12px; color: #6b7a8c; font-weight: 600; text-transform: uppercase; }
 
@@ -57,21 +50,86 @@
     background: white; padding: 15px; border-radius: 10px;
     box-shadow: 0 4px 6px rgba(0,0,0,0.05);
   }
-  .chart-box h3 { margin-top: 0; color: #1F497D; font-size: 16px; border-bottom: 2px solid #eef2f7; padding-bottom: 10px; }
+  .chart-box h3 {
+    margin-top: 0; color: #1F497D; font-size: 16px;
+    border-bottom: 2px solid #eef2f7; padding-bottom: 10px;
+  }
 
   .attention-panel {
-    background: #fff3cd; border: 1px solid #ffeeba; border-radius: 10px; padding: 15px; margin-bottom: 20px;
+    background: #fff3cd; border: 1px solid #ffeeba;
+    border-radius: 10px; padding: 15px; margin-bottom: 20px;
   }
   .attention-panel h3 { color: #856404; margin-top: 0; }
 
   .table-executive th { background: #1F497D; color: white; }
 
-  /* Empty-state banner when the selected month has no data */
   .empty-month-banner {
     background: #d6eaf8; border: 1px solid #85c1e9; color: #1b4f72;
     padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; font-size: 14px;
   }
   .empty-month-banner b { color: #154360; }
+
+  /* ===== KPI STATUS HEATMAP ===== */
+  .heatmap-wrap {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    overflow-x: auto; margin-top: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.04);
+  }
+  .heatmap-table {
+    width: 100%; border-collapse: collapse; font-size: 13px;
+  }
+  .heatmap-table thead th {
+    background: #1F497D; color: #fff; padding: 10px 12px;
+    text-align: left; font-weight: 700; font-size: 13px;
+    border-bottom: 2px solid #163a63; white-space: nowrap;
+  }
+  .heatmap-table thead th.month-col {
+    text-align: center; min-width: 62px;
+  }
+  .heatmap-table tbody td {
+    padding: 9px 12px; border-bottom: 1px solid #eef2f7;
+    vertical-align: middle;
+  }
+  .heatmap-table tbody td.kpi-id {
+    font-weight: 700; color: #1e293b; white-space: nowrap;
+  }
+  .heatmap-table tbody td.desc {
+    white-space: normal; max-width: 360px; color: #334155;
+  }
+  .heatmap-table tbody td.thresh {
+    white-space: nowrap; color: #475569; font-weight: 600;
+  }
+  .heatmap-table tbody td.val {
+    text-align: center; font-weight: 700; color: #1e293b;
+    border-left: 1px solid #f1f5f9;
+  }
+
+  /* Red cell when KPI is below threshold / unsatisfactory */
+  .heatmap-table td.cell-below {
+    background: #ffb3b3 !important;
+    color: #b71c1c !important;
+    font-weight: 800;
+    border: 1px solid #e57373;
+  }
+  .heatmap-table td.cell-good {
+    background: #f0fdf4;
+    color: #166534;
+  }
+  .heatmap-table td.cell-pending {
+    color: #94a3b8;
+    font-weight: 500;
+  }
+
+  /* Category group header row */
+  .heatmap-table tr.cat-row td {
+    background: #eef6fb !important;
+    color: #1F497D !important;
+    font-weight: 800 !important;
+    font-size: 13.5px;
+    letter-spacing: 0.3px;
+    border-top: 2px solid #1F497D;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 9px 12px;
+  }
 </style>
 
 <!-- Header -->
@@ -94,7 +152,6 @@
   </div>
 </div>
 
-<!-- Empty-month notice: shown only if nothing has been submitted for the selected month -->
 {% if pending == total and total > 0 %}
 <div class="empty-month-banner">
   📭 <b>No KPI results recorded for {{ sel_label }} yet.</b>
@@ -103,39 +160,20 @@
 </div>
 {% endif %}
 
-<!-- Top Level KPI Cards -->
+<!-- KPI Cards -->
 <div class="kpi-grid">
-  <div class="kpi-card">
-    <div class="value">{{ total }}</div>
-    <div class="label">Total KPIs</div>
-  </div>
-  <div class="kpi-card">
-    <div class="value">{{ clinical }}</div>
-    <div class="label">Clinical</div>
-  </div>
-  <div class="kpi-card">
-    <div class="value">{{ non_clinical }}</div>
-    <div class="label">Non-Clinical</div>
-  </div>
-  <div class="kpi-card green">
-    <div class="value">{{ achieved }}</div>
-    <div class="label">Achieved</div>
-  </div>
-  <div class="kpi-card red">
-    <div class="value">{{ below }}</div>
-    <div class="label">Below Target</div>
-  </div>
-  <div class="kpi-card grey">
-    <div class="value">{{ pending }}</div>
-    <div class="label">Data Pending</div>
-  </div>
+  <div class="kpi-card"><div class="value">{{ total }}</div><div class="label">Total KPIs</div></div>
+  <div class="kpi-card"><div class="value">{{ clinical }}</div><div class="label">Clinical</div></div>
+  <div class="kpi-card"><div class="value">{{ non_clinical }}</div><div class="label">Non-Clinical</div></div>
+  <div class="kpi-card green"><div class="value">{{ achieved }}</div><div class="label">Achieved</div></div>
+  <div class="kpi-card red"><div class="value">{{ below }}</div><div class="label">Below Target</div></div>
+  <div class="kpi-card grey"><div class="value">{{ pending }}</div><div class="label">Data Pending</div></div>
   <div class="kpi-card" style="border-left-color: #8e44ad;">
-    <div class="value">{{ completeness }}%</div>
-    <div class="label">Completeness</div>
+    <div class="value">{{ completeness }}%</div><div class="label">Completeness</div>
   </div>
 </div>
 
-<!-- Charts Grid -->
+<!-- Charts -->
 <div class="chart-grid">
   <div class="chart-box">
     <h3>A. Overall KPI Status Distribution — {{ sel_label }}</h3>
@@ -145,18 +183,14 @@
   </div>
   <div class="chart-box">
     <h3>B. Clinical vs Non-Clinical Performance</h3>
-    <div style="height: 250px;">
-      <canvas id="compareChart"></canvas>
-    </div>
+    <div style="height: 250px;"><canvas id="compareChart"></canvas></div>
   </div>
 </div>
 
 <div class="chart-grid">
   <div class="chart-box">
     <h3>C. Category Performance (Achieved vs Total)</h3>
-    <div style="height: 250px;">
-      <canvas id="categoryChart"></canvas>
-    </div>
+    <div style="height: 250px;"><canvas id="categoryChart"></canvas></div>
   </div>
   <div class="chart-box">
     <h3>D. Reporting Completeness</h3>
@@ -172,14 +206,61 @@
   </div>
 </div>
 
+<!-- ===== KPI STATUS HEATMAP (GROUPED BY CATEGORY) ===== -->
+<section class="heatmap-wrap">
+  <table class="heatmap-table">
+    <thead>
+      <tr>
+        <th style="min-width:80px;">KPI ID</th>
+        <th style="min-width:280px;">Description</th>
+        <th style="min-width:85px;">Threshold</th>
+        <th class="month-col">Jan</th>
+        <th class="month-col">Feb</th>
+        <th class="month-col">Mar</th>
+        <th class="month-col">Apr</th>
+        <th class="month-col">May</th>
+        <th class="month-col">Jun</th>
+        <th class="month-col">Jul</th>
+        <th class="month-col">Aug</th>
+        <th class="month-col">Sep</th>
+        <th class="month-col">Oct</th>
+        <th class="month-col">Nov</th>
+        <th class="month-col">Dec</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if heatmap_rows %}
+        {% for cat_name, rows in heatmap_rows %}
+          <tr class="cat-row">
+            <td colspan="15">📌 {{ cat_name }}</td>
+          </tr>
+          {% for r in rows %}
+          <tr>
+            <td class="kpi-id">{{ r.kpi_id }}</td>
+            <td class="desc">{{ r.description }}</td>
+            <td class="thresh">{{ r.threshold }}</td>
+            {% for cell in r.months %}
+              <td class="val {% if cell.is_below %}cell-below{% elif cell.is_good %}cell-good{% else %}cell-pending{% endif %}">
+                {{ cell.display }}
+              </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        {% endfor %}
+      {% else %}
+        <tr><td colspan="15" style="text-align:center; padding:20px; color:#64748b;">No KPIs registered yet.</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+</section>
+
 <!-- Areas Requiring Attention -->
-<div class="attention-panel">
+<div class="attention-panel" style="margin-top:20px;">
   <h3>⚠️ AREAS REQUIRING COMMAND ATTENTION — {{ sel_label }}</h3>
   <p style="font-size: 13px; color: #856404; margin-top: -5px;">
     The following KPIs are below the threshold. The department will initiate a formal CPA plan,
     which will be reviewed by the QA/Comdt/CO
   </p>
-
   <div class="scroll" style="max-height: 300px; background: white;">
     <table class="table-executive">
       <tr>
@@ -209,9 +290,8 @@
   </div>
 </div>
 
-<!-- JavaScript for Charts -->
+<!-- Charts JS -->
 <script>
-  // Chart 1: Status Doughnut
   new Chart(document.getElementById('statusChart'), {
     type: 'doughnut',
     data: {
@@ -225,7 +305,6 @@
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
   });
 
-  // Chart 2: Clinical vs Non-Clinical Bar
   new Chart(document.getElementById('compareChart'), {
     type: 'bar',
     data: {
@@ -238,7 +317,6 @@
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
   });
 
-  // Chart 3: Category Horizontal Bar
   new Chart(document.getElementById('categoryChart'), {
     type: 'bar',
     data: {
@@ -259,7 +337,6 @@
 <div class="chart-box" style="margin-top: 20px;">
   <h3>📋 Detailed KPI Register — {{ sel_label }} (Search &amp; Filter)</h3>
   <input type="text" id="kpiSearch" onkeyup="filterTable()" placeholder="🔍 Search by KPI ID, Department, or Description..." style="width: 100%; margin-bottom: 15px; padding: 10px;">
-
   <div class="scroll" style="max-height: 400px;">
     <table id="kpiTable">
       <tr>
@@ -291,18 +368,15 @@
 </div>
 
 <script>
-  // Simple Table Filter
   function filterTable() {
     const input = document.getElementById("kpiSearch");
     const filter = input.value.toLowerCase();
     const table = document.getElementById("kpiTable");
     const trs = table.getElementsByTagName("tr");
-
-    for (let i = 1; i < trs.length; i++) { // Skip header
+    for (let i = 1; i < trs.length; i++) {
       const txtValue = trs[i].textContent || trs[i].innerText;
       trs[i].style.display = txtValue.toLowerCase().indexOf(filter) > -1 ? "" : "none";
     }
   }
 </script>
-
 {% endblock %}
