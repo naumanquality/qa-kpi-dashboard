@@ -103,7 +103,6 @@
     border-left: 1px solid #f1f5f9;
   }
 
-  /* Red cell when KPI is below threshold / unsatisfactory */
   .heatmap-table td.cell-below {
     background: #ffb3b3 !important;
     color: #b71c1c !important;
@@ -119,7 +118,6 @@
     font-weight: 500;
   }
 
-  /* Category group header row */
   .heatmap-table tr.cat-row td {
     background: #eef6fb !important;
     color: #1F497D !important;
@@ -206,7 +204,77 @@
   </div>
 </div>
 
-<!-- ===== KPI STATUS HEATMAP (GROUPED BY CATEGORY) ===== -->
+<!-- ===== 1. AREAS REQUIRING COMMAND ATTENTION (ABOVE) ===== -->
+<div class="attention-panel">
+  <h3>⚠️ AREAS REQUIRING COMMAND ATTENTION — {{ sel_label }}</h3>
+  <p style="font-size: 13px; color: #856404; margin-top: -5px;">
+    The following KPIs are below the threshold. The department will initiate a formal CPA plan,
+    which will be reviewed by the QA/Comdt/CO
+  </p>
+  <div class="scroll" style="max-height: 300px; background: white;">
+    <table class="table-executive">
+      <tr>
+        <th>KPI ID</th><th>Department</th><th>Description</th><th>Threshold</th><th>Result</th><th>Status</th>
+      </tr>
+      {% for ex in exceptions %}
+      <tr>
+        <td><b>{{ ex.kpi.kpi_id }}</b></td>
+        <td>{{ ex.kpi.department }}</td>
+        <td style="white-space: normal;">{{ ex.kpi.description }}</td>
+        <td>{{ ex.kpi.threshold }}</td>
+        <td><b>{{ ex.res.result_value or 'N/A' }}</b></td>
+        <td>
+          <span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% elif ex.res.status == 'Above Threshold' %}#f39c12{% else %}#3498db{% endif %}; color: white;">
+            {{ ex.res.status }}
+          </span>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="6" style="text-align:center; color:#27ae60; font-weight:bold;">
+          ✅ No exceptions for {{ sel_label }} — all reported KPIs are meeting thresholds.
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<!-- ===== 2. DETAILED KPI REGISTER (ABOVE HEATMAP) ===== -->
+<div class="chart-box" style="margin-bottom: 20px;">
+  <h3>📋 Detailed KPI Register — {{ sel_label }} (Search &amp; Filter)</h3>
+  <input type="text" id="kpiSearch" onkeyup="filterTable()" placeholder="🔍 Search by KPI ID, Department, or Description..." style="width: 100%; margin-bottom: 15px; padding: 10px;">
+  <div class="scroll" style="max-height: 400px;">
+    <table id="kpiTable">
+      <tr>
+        <th>KPI ID</th><th>Type</th><th>Category</th><th>Department</th><th>Description</th><th>Threshold</th><th>Result</th><th>Status</th>
+      </tr>
+      {% for k in kpis %}
+      {% set r = results.get(k.id) %}
+      <tr>
+        <td><b>{{ k.kpi_id }}</b></td>
+        <td>{{ k.kpi_type }}</td>
+        <td>{{ k.category }}</td>
+        <td>{{ k.department }}</td>
+        <td style="white-space: normal;">{{ k.description }}</td>
+        <td>{{ k.threshold }}</td>
+        <td>{{ r.result_value if r else '—' }}</td>
+        <td>
+          {% if r %}
+            <span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% elif r.status == 'Above Threshold' %}#f39c12{% else %}#7f8c8d{% endif %}; color: white;">
+              {{ r.status }}
+            </span>
+          {% else %}
+            <span class="pill" style="background:#7f8c8d; color: white;">Pending</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<!-- ===== 3. KPI STATUS HEATMAP (AT BOTTOM) ===== -->
 <section class="heatmap-wrap">
   <table class="heatmap-table">
     <thead>
@@ -254,42 +322,6 @@
   </table>
 </section>
 
-<!-- Areas Requiring Attention -->
-<div class="attention-panel" style="margin-top:20px;">
-  <h3>⚠️ AREAS REQUIRING COMMAND ATTENTION — {{ sel_label }}</h3>
-  <p style="font-size: 13px; color: #856404; margin-top: -5px;">
-    The following KPIs are below the threshold. The department will initiate a formal CPA plan,
-    which will be reviewed by the QA/Comdt/CO
-  </p>
-  <div class="scroll" style="max-height: 300px; background: white;">
-    <table class="table-executive">
-      <tr>
-        <th>KPI ID</th><th>Department</th><th>Description</th><th>Threshold</th><th>Result</th><th>Status</th>
-      </tr>
-      {% for ex in exceptions %}
-      <tr>
-        <td><b>{{ ex.kpi.kpi_id }}</b></td>
-        <td>{{ ex.kpi.department }}</td>
-        <td style="white-space: normal;">{{ ex.kpi.description }}</td>
-        <td>{{ ex.kpi.threshold }}</td>
-        <td><b>{{ ex.res.result_value or 'N/A' }}</b></td>
-        <td>
-          <span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% elif ex.res.status == 'Above Threshold' %}#f39c12{% else %}#3498db{% endif %}; color: white;">
-            {{ ex.res.status }}
-          </span>
-        </td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="6" style="text-align:center; color:#27ae60; font-weight:bold;">
-          ✅ No exceptions for {{ sel_label }} — all reported KPIs are meeting thresholds.
-        </td>
-      </tr>
-      {% endfor %}
-    </table>
-  </div>
-</div>
-
 <!-- Charts JS -->
 <script>
   new Chart(document.getElementById('statusChart'), {
@@ -331,43 +363,7 @@
       scales: { x: { beginAtZero: true } }
     }
   });
-</script>
 
-<!-- Detailed KPI Register with Search -->
-<div class="chart-box" style="margin-top: 20px;">
-  <h3>📋 Detailed KPI Register — {{ sel_label }} (Search &amp; Filter)</h3>
-  <input type="text" id="kpiSearch" onkeyup="filterTable()" placeholder="🔍 Search by KPI ID, Department, or Description..." style="width: 100%; margin-bottom: 15px; padding: 10px;">
-  <div class="scroll" style="max-height: 400px;">
-    <table id="kpiTable">
-      <tr>
-        <th>KPI ID</th><th>Type</th><th>Category</th><th>Department</th><th>Description</th><th>Threshold</th><th>Result</th><th>Status</th>
-      </tr>
-      {% for k in kpis %}
-      {% set r = results.get(k.id) %}
-      <tr>
-        <td><b>{{ k.kpi_id }}</b></td>
-        <td>{{ k.kpi_type }}</td>
-        <td>{{ k.category }}</td>
-        <td>{{ k.department }}</td>
-        <td style="white-space: normal;">{{ k.description }}</td>
-        <td>{{ k.threshold }}</td>
-        <td>{{ r.result_value if r else '—' }}</td>
-        <td>
-          {% if r %}
-            <span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% elif r.status == 'Above Threshold' %}#f39c12{% else %}#7f8c8d{% endif %}; color: white;">
-              {{ r.status }}
-            </span>
-          {% else %}
-            <span class="pill" style="background:#7f8c8d; color: white;">Pending</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </table>
-  </div>
-</div>
-
-<script>
   function filterTable() {
     const input = document.getElementById("kpiSearch");
     const filter = input.value.toLowerCase();
