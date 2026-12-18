@@ -368,18 +368,35 @@ def kpi_register():
     return render_template("kpi_register.html", depts=depts,
                            registered=registered_kpis, next_kpi_num=max_num + 1)
 
-
 @main_bp.route("/kpi-tracker", methods=["GET", "POST"])
 @login_required
 def kpi_tracker():
     today = date.today()
-    sel_month = request.args.get("month") or today.strftime("%Y-%m")
-    sel_dept = request.args.get("department", "All")
+
+    # Read month + department from BOTH form (POST) and query (GET)
+    sel_month = (
+        request.form.get("month")
+        or request.args.get("month")
+        or today.strftime("%Y-%m")
+    ).strip()
+    # Validate month format YYYY-MM
+    try:
+        datetime.strptime(sel_month, "%Y-%m")
+    except ValueError:
+        sel_month = today.strftime("%Y-%m")
+
+    sel_dept = (
+        request.form.get("department")
+        or request.args.get("department")
+        or "All"
+    ).strip()
 
     if request.method == "POST":
         if not current_user.has_full_access and current_user.role != ROLE_FOCAL_PERSON:
             flash("You do not have permission to submit data.", "error")
-            return redirect(url_for("main.kpi_tracker"))
+            return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
+
+        # 🔧 CRITICAL: cast kpi_id to int for PostgreSQL
         try:
             kpi_id = int(request.form.get("kpi_id"))
         except (TypeError, ValueError):
@@ -390,8 +407,12 @@ def kpi_tracker():
         status = request.form.get("status")
         source = request.form.get("data_source")
         remarks = request.form.get("remarks", "").strip()
+
         try:
-            existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
+            existing = KpiMonthlyResult.query.filter_by(
+                kpi_id=kpi_id, month=sel_month
+            ).first()
+
             if existing:
                 existing.result_value = res_val
                 existing.status = status
@@ -401,71 +422,47 @@ def kpi_tracker():
                 existing.logged_at = datetime.utcnow()
             else:
                 db.session.add(KpiMonthlyResult(
-                    kpi_id=kpi_id, month=sel_month, result_value=res_val,
-                    status=status, data_source=source, remarks=remarks,
-                    submitted_by=current_user.username
+                    kpi_id=kpi_id,
+                    month=sel_month,               # ✅ saves under the selected month
+                    result_value=res_val,
+                    status=status,
+                    data_source=source,
+                    remarks=remarks,
+                    submitted_by=current_user.username,
                 ))
             db.session.commit()
-            flash("Result saved.", "success")
+            flash(f"Result saved for {sel_month}.", "success")
         except Exception as e:
             db.session.rollback()
+            print(f"KPI tracker save error: {e}")
             flash(f"Could not save result: {e}", "error")
+
         return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
+    # ---- GET: load KPIs for this month ----
     query = KpiRegister.query
     if current_user.role == ROLE_FOCAL_PERSON and current_user.department:
         query = query.filter(KpiRegister.department == current_user.department)
     elif sel_dept != "All":
         query = query.filter(KpiRegister.department == sel_dept)
+
     kpis = query.order_by(KpiRegister.kpi_id).all()
-    results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
+
+    # Strict month filter → only that month's results
+    results = {
+        int(r.kpi_id): r
+        for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()
+    }
     depts = sorted({d[0] for d in db.session.query(KpiRegister.department).distinct().all()})
-    return render_template("kpi_tracker.html", kpis=kpis, results=results,
-                           sel_month=sel_month, sel_dept=sel_dept, depts=depts)
 
-
-
-import re
-
-def _parse_threshold_number(thresh_str):
-    """
-    Extract a numeric target from strings like '>95%', '100%', '≥ 80%', '≤ 5%'.
-    Returns (operator, value) where operator in {'>', '>=', '<', '<='}.
-    """
-    if not thresh_str:
-        return None, None
-    s = str(thresh_str).strip().replace('≥', '>=').replace('≤', '<=')
-    m = re.search(r'(>=|<=|>|<)?\s*([0-9]+(?:\.[0-9]+)?)', s)
-    if not m:
-        return None, None
-    op = m.group(1) or '>'
-    val = float(m.group(2))
-    return op, val
-
-
-def _is_below_threshold(status, result_value, thresh_str):
-    """Determine if a KPI result is below target / needs red highlight."""
-    if status in ('Below Threshold', 'Unsatisfactory'):
-        return True
-    if status in ('Achieved', 'Above Threshold'):
-        return False
-    # Try numeric comparison as fallback
-    try:
-        rv = float(str(result_value).replace('%', '').strip())
-    except (TypeError, ValueError):
-        return False
-    op, tv = _parse_threshold_number(thresh_str)
-    if tv is None:
-        return False
-    if op == '>=':
-        return rv < tv
-    if op == '>':
-        return rv <= tv
-    if op == '<=':
-        return rv > tv
-    if op == '<':
-        return rv >= tv
-    return False
+    return render_template(
+        "kpi_tracker.html",
+        kpis=kpis,
+        results=results,
+        sel_month=sel_month,
+        sel_dept=sel_dept,
+        depts=depts,
+    )
 
 @main_bp.route("/leadership-dashboard")
 @login_required
