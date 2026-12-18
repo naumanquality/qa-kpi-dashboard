@@ -1,7 +1,9 @@
 import sys
 import os
+import re
 import calendar as _cal
 
+# 🔧 VERCEL PATCH: Ensure project root is in module search path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from datetime import datetime, date
@@ -18,7 +20,7 @@ from models import (
     ValidationStaff, ValidationAssignment,
     ROLE_DIRECTOR_QA, ROLE_AD_QA, ROLE_AD_QC, ROLE_DATA_ANALYST, ROLE_FOCAL_PERSON,
 )
-import models
+import models  # Force import so db.create_all() sees ALL models
 
 from auth import auth_bp, full_access_required
 from kpi_logic import GRADES, PENDING_COLOR, MONTHS_SHORT, grade_for_date, reporting_month, build_roster
@@ -27,6 +29,10 @@ from report_export import build_report_xlsx
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 main_bp = Blueprint("main", __name__)
 
+
+# =====================================================
+#  MASTER AREA / DEPARTMENT LIST
+# =====================================================
 AREA_LIST = [
     "Adm", "All Clinical Depts.", "All Med Depts.", "All Surgical Depts",
     "Anesthesia", "Breast Surg", "CCM", "CSSD", "Derma", "Emergency Medicine",
@@ -49,6 +55,9 @@ AREA_LIST = [
 AREAS = sorted(set(AREA_LIST))
 
 
+# =====================================================
+#  HELPER FUNCTIONS
+# =====================================================
 def _parse_range(req):
     def _d(x):
         try:
@@ -73,6 +82,44 @@ def _filtered_logs(start, end):
     return q.order_by(KpiLog.date.desc(), KpiLog.time.desc()).all()
 
 
+def _parse_threshold_number(thresh_str):
+    if not thresh_str:
+        return None, None
+    s = str(thresh_str).strip().replace('≥', '>=').replace('≤', '<=')
+    m = re.search(r'(>=|<=|>|<)?\s*([0-9]+(?:\.[0-9]+)?)', s)
+    if not m:
+        return None, None
+    op = m.group(1) or '>'
+    val = float(m.group(2))
+    return op, val
+
+
+def _is_below_threshold(status, result_value, thresh_str):
+    if status in ('Below Threshold', 'Unsatisfactory'):
+        return True
+    if status in ('Achieved', 'Above Threshold'):
+        return False
+    try:
+        rv = float(str(result_value).replace('%', '').strip())
+    except (TypeError, ValueError):
+        return False
+    op, tv = _parse_threshold_number(thresh_str)
+    if tv is None:
+        return False
+    if op == '>=':
+        return rv < tv
+    if op == '>':
+        return rv <= tv
+    if op == '<=':
+        return rv > tv
+    if op == '<':
+        return rv >= tv
+    return False
+
+
+# =====================================================
+#  CORE ROUTES
+# =====================================================
 @main_bp.route("/")
 @login_required
 def dashboard():
@@ -83,14 +130,17 @@ def dashboard():
 @full_access_required
 def upload():
     roster = build_roster(Department.query.all())
+
     if request.method == "POST":
         dept = request.form.get("dept", "").strip()
         officer = request.form.get("officer", "").strip()
         date_str = request.form.get("date", "").strip()
         time_str = request.form.get("time", "").strip()
+
         if not (dept and officer and date_str and time_str):
             flash("All fields are required.", "error")
             return redirect(url_for("main.upload"))
+
         try:
             d = datetime.strptime(date_str, "%Y-%m-%d").date()
             hh, mm = time_str.split(":")[:2]
@@ -98,6 +148,7 @@ def upload():
         except (ValueError, AssertionError):
             flash("Invalid date or time.", "error")
             return redirect(url_for("main.upload"))
+
         g = grade_for_date(d)
         log = KpiLog(
             department=dept, officer=officer, date=d,
@@ -120,6 +171,7 @@ def upload():
         datetime.strptime(selected_month_str, "%Y-%m").date()
     except ValueError:
         selected_month_str = today.strftime("%Y-%m")
+
     year_str, month_str = selected_month_str.split("-")
     submitted_depts = [
         log.department for log in KpiLog.query.filter(
@@ -127,6 +179,7 @@ def upload():
             extract('month', KpiLog.date) == int(month_str)
         ).all()
     ]
+
     return render_template(
         "upload.html",
         roster={k: v for k, v in sorted(roster.items())},
@@ -150,12 +203,14 @@ def tracker():
     start, end = _parse_range(request)
     roster = build_roster(Department.query.all())
     logs = _filtered_logs(start, end)
+
     first, count = {}, {}
     for l in logs:
         count[l.department] = count.get(l.department, 0) + 1
         cur = first.get(l.department)
         if cur is None or (l.date.isoformat() + l.time) < (cur.date.isoformat() + cur.time):
             first[l.department] = l
+
     depts = sorted(roster.keys())
     done = sum(1 for d in depts if d in first)
     rows = [{
@@ -163,6 +218,7 @@ def tracker():
         "submitted": d in first, "first": first.get(d),
         "count": count.get(d, 0),
     } for d in depts]
+
     tiles = {
         "total": len(depts), "done": done, "pending": len(depts) - done,
         "compliance": round(done * 100 / len(depts)) if depts else 0,
@@ -176,6 +232,7 @@ def executive():
     year = request.args.get("year", type=int) or date.today().year
     roster = build_roster(Department.query.all())
     depts = sorted(roster.keys())
+
     cell = {}
     for l in KpiLog.query.order_by(KpiLog.date.asc(), KpiLog.time.asc()):
         ry, rm = reporting_month(l.date)
@@ -184,23 +241,29 @@ def executive():
         k = (l.department, rm)
         if k not in cell:
             cell[k] = l
+
     today_rep = reporting_month(date.today())
+
     month_stats = []
     for m in range(1, 13):
         entries = [cell[(d, m)] for d in depts if (d, m) in cell]
         n = len(entries)
         avg = (sum(x.score for x in entries) / n) if n else 0
         month_stats.append({"n": n, "avg": round(avg, 2)})
+
     all_cells = list(cell.values())
     avg_all = round(sum(x.score for x in all_cells) / len(all_cells), 2) if all_cells else 0
     ontime = sum(1 for x in all_cells if x.score > 0)
+
     tiles = {
         "tracked": len(depts),
         "received": len(all_cells),
         "avg": avg_all,
         "ontime_pct": round(ontime * 100 / len(all_cells)) if all_cells else 0,
     }
+
     years = sorted({reporting_month(l.date)[0] for l in KpiLog.query.all()} | {today_rep[0]}, reverse=True)
+
     chart_data = {}
     for d in depts:
         d_scores = []
@@ -208,11 +271,14 @@ def executive():
             log_entry = cell.get((d, m))
             d_scores.append(log_entry.score if log_entry else None)
         chart_data[d] = d_scores
+
     def _sort_key(dept_name):
         scores = chart_data.get(dept_name, [])
         last = next((s for s in reversed(scores) if s is not None), -1)
         return (-last, dept_name.lower())
+
     sorted_depts = sorted(depts, key=_sort_key)
+
     return render_template(
         "executive.html", year=year, years=years, depts=depts,
         sorted_depts=sorted_depts, roster=roster, cell=cell,
@@ -226,6 +292,7 @@ def executive():
 def departments():
     if request.method == "POST":
         action = request.form.get("action")
+
         if action == "add":
             name = request.form.get("name", "").strip()
             officer = request.form.get("officer", "").strip()
@@ -245,6 +312,7 @@ def departments():
                     db.session.rollback()
                     flash(f"Could not save department: {e}", "error")
             return redirect(url_for("main.departments"))
+
         elif action == "delete":
             name = request.form.get("name", "").strip()
             try:
@@ -259,6 +327,7 @@ def departments():
                 db.session.rollback()
                 flash(f"Could not delete department: {e}", "error")
             return redirect(url_for("main.departments"))
+
     roster = build_roster(Department.query.all())
     rows = [{"name": d, "officer": (roster[d] or [""])[0]} for d in sorted(roster)]
     return render_template("departments.html", rows=rows)
@@ -270,6 +339,7 @@ def export_excel():
     start, end = _parse_range(request)
     roster = build_roster(Department.query.all())
     roster_list = [{"dept": d, "officer": (v or [""])[0]} for d, v in roster.items()]
+
     logs_raw = _filtered_logs(start, end)
     logs = [{
         "dept": l.department, "officer": l.officer,
@@ -278,22 +348,28 @@ def export_excel():
         "band": l.band, "action": l.action,
         "color": GRADES[l.score]["color"],
     } for l in reversed(logs_raw)]
+
     filename, data = build_report_xlsx(logs, roster_list, start, end)
     from io import BytesIO
     return send_file(BytesIO(data), as_attachment=True, download_name=filename,
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+# =====================================================
+#  KPI REGISTER
+# =====================================================
 @main_bp.route("/kpi-register", methods=["GET", "POST"])
 @full_access_required
 def kpi_register():
     if request.method == "POST":
         action = request.form.get("action")
+
         if action == "add":
             raw_id = request.form.get("kpi_id", "").strip()
             k_type = request.form.get("kpi_type")
             category = request.form.get("category", "").strip()
             dept = request.form.get("department")
+
             if dept == "NEW_DEPT":
                 dept = request.form.get("new_department_name", "").strip()
                 if dept:
@@ -301,8 +377,10 @@ def kpi_register():
                     if not existing_dept:
                         db.session.add(Department(name=dept, officer="Pending Assignment"))
                         db.session.commit()
+
             desc = request.form.get("description", "").strip()
             thresh = request.form.get("threshold", "").strip()
+
             if raw_id and not raw_id.upper().startswith("KPI"):
                 try:
                     k_id = f"KPI-{int(raw_id):02d}"
@@ -310,6 +388,7 @@ def kpi_register():
                     k_id = f"KPI-{raw_id}"
             else:
                 k_id = raw_id
+
             if not all([k_id, k_type, category, dept, desc, thresh]):
                 flash("All fields are required.", "error")
             else:
@@ -323,6 +402,7 @@ def kpi_register():
                 except Exception as e:
                     db.session.rollback()
                     flash(f"KPI save error: {e}", "error")
+
         elif action == "edit":
             k = KpiRegister.query.get(request.form.get("kpi_db_id"))
             if k:
@@ -334,6 +414,7 @@ def kpi_register():
                         k.kpi_id = f"KPI-{raw_id}"
                 else:
                     k.kpi_id = raw_id
+
                 k.kpi_type = request.form.get("kpi_type")
                 k.category = request.form.get("category", "").strip()
                 k.department = request.form.get("department")
@@ -345,6 +426,7 @@ def kpi_register():
                 except Exception as e:
                     db.session.rollback()
                     flash(f"KPI update error: {e}", "error")
+
         elif action == "delete":
             k = KpiRegister.query.get(request.form.get("kpi_db_id"))
             if k:
@@ -356,30 +438,35 @@ def kpi_register():
                 except Exception as e:
                     db.session.rollback()
                     flash(f"KPI delete error: {e}", "error")
+
         return redirect(url_for("main.kpi_register"))
 
     depts = ["NEW_DEPT"] + AREAS
     registered_kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
+
     max_num = 0
     for k in registered_kpis:
         parts = k.kpi_id.upper().replace("KPI-", "").replace("KPI", "").strip()
         if parts.isdigit():
             max_num = max(max_num, int(parts))
+
     return render_template("kpi_register.html", depts=depts,
                            registered=registered_kpis, next_kpi_num=max_num + 1)
 
+
+# =====================================================
+#  KPI TRACKER (month-isolated save/load + int fix)
+# =====================================================
 @main_bp.route("/kpi-tracker", methods=["GET", "POST"])
 @login_required
 def kpi_tracker():
     today = date.today()
 
-    # Read month + department from BOTH form (POST) and query (GET)
     sel_month = (
         request.form.get("month")
         or request.args.get("month")
         or today.strftime("%Y-%m")
     ).strip()
-    # Validate month format YYYY-MM
     try:
         datetime.strptime(sel_month, "%Y-%m")
     except ValueError:
@@ -396,7 +483,6 @@ def kpi_tracker():
             flash("You do not have permission to submit data.", "error")
             return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
-        # 🔧 CRITICAL: cast kpi_id to int for PostgreSQL
         try:
             kpi_id = int(request.form.get("kpi_id"))
         except (TypeError, ValueError):
@@ -409,10 +495,7 @@ def kpi_tracker():
         remarks = request.form.get("remarks", "").strip()
 
         try:
-            existing = KpiMonthlyResult.query.filter_by(
-                kpi_id=kpi_id, month=sel_month
-            ).first()
-
+            existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
             if existing:
                 existing.result_value = res_val
                 existing.status = status
@@ -422,24 +505,19 @@ def kpi_tracker():
                 existing.logged_at = datetime.utcnow()
             else:
                 db.session.add(KpiMonthlyResult(
-                    kpi_id=kpi_id,
-                    month=sel_month,               # ✅ saves under the selected month
-                    result_value=res_val,
-                    status=status,
-                    data_source=source,
-                    remarks=remarks,
-                    submitted_by=current_user.username,
+                    kpi_id=kpi_id, month=sel_month,
+                    result_value=res_val, status=status,
+                    data_source=source, remarks=remarks,
+                    submitted_by=current_user.username
                 ))
             db.session.commit()
             flash(f"Result saved for {sel_month}.", "success")
         except Exception as e:
             db.session.rollback()
-            print(f"KPI tracker save error: {e}")
             flash(f"Could not save result: {e}", "error")
 
         return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
-    # ---- GET: load KPIs for this month ----
     query = KpiRegister.query
     if current_user.role == ROLE_FOCAL_PERSON and current_user.department:
         query = query.filter(KpiRegister.department == current_user.department)
@@ -447,23 +525,19 @@ def kpi_tracker():
         query = query.filter(KpiRegister.department == sel_dept)
 
     kpis = query.order_by(KpiRegister.kpi_id).all()
-
-    # Strict month filter → only that month's results
-    results = {
-        int(r.kpi_id): r
-        for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()
-    }
+    results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
     depts = sorted({d[0] for d in db.session.query(KpiRegister.department).distinct().all()})
 
     return render_template(
         "kpi_tracker.html",
-        kpis=kpis,
-        results=results,
-        sel_month=sel_month,
-        sel_dept=sel_dept,
-        depts=depts,
+        kpis=kpis, results=results,
+        sel_month=sel_month, sel_dept=sel_dept, depts=depts
     )
 
+
+# =====================================================
+#  LEADERSHIP DASHBOARD (with heatmap)
+# =====================================================
 @main_bp.route("/leadership-dashboard")
 @login_required
 def leadership_dashboard():
@@ -483,9 +557,15 @@ def leadership_dashboard():
     )
 
     kpis = KpiRegister.query.all()
-    results_this_month = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
-    all_year_results = KpiMonthlyResult.query.filter(KpiMonthlyResult.month.like(f"{year_str}-%")).all()
-    year_map = {}   # (kpi_id, month_num) -> result
+    results_this_month = {
+        int(r.kpi_id): r
+        for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()
+    }
+
+    all_year_results = KpiMonthlyResult.query.filter(
+        KpiMonthlyResult.month.like(f"{year_str}-%")
+    ).all()
+    year_map = {}
     for r in all_year_results:
         try:
             mnum = int(r.month.split("-")[1])
@@ -519,16 +599,28 @@ def leadership_dashboard():
     completeness = round(((total_kpis - pending) / total_kpis * 100), 1) if total_kpis > 0 else 0
 
     status_data = {
-        'labels': ['Achieved', 'Below Threshold', 'Above Threshold', 'Pending / Incomplete', 'Under Review'],
-        'data': [achieved, below, above, pending,
-                 sum(1 for k in kpis if results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Under Review')],
+        'labels': ['Achieved', 'Below Threshold', 'Above Threshold',
+                   'Pending / Incomplete', 'Under Review'],
+        'data': [
+            achieved, below, above, pending,
+            sum(1 for k in kpis if results_this_month.get(k.id)
+                and results_this_month.get(k.id).status == 'Under Review')
+        ],
         'colors': ['#27ae60', '#e74c3c', '#f39c12', '#7f8c8d', '#3498db'],
     }
 
-    clinical_achieved = sum(1 for k in kpis if k.kpi_type == 'Clinical' and results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Achieved')
-    non_clinical_achieved = sum(1 for k in kpis if k.kpi_type == 'Non-Clinical' and results_this_month.get(k.id) and results_this_month.get(k.id).status == 'Achieved')
+    clinical_achieved = sum(
+        1 for k in kpis
+        if k.kpi_type == 'Clinical' and results_this_month.get(k.id)
+        and results_this_month.get(k.id).status == 'Achieved'
+    )
+    non_clinical_achieved = sum(
+        1 for k in kpis
+        if k.kpi_type == 'Non-Clinical' and results_this_month.get(k.id)
+        and results_this_month.get(k.id).status == 'Achieved'
+    )
     compare_data = {
-        'clinical': {'total': clinical_kpis, 'achieved': clinical_achieved},
+        'clinical':     {'total': clinical_kpis,     'achieved': clinical_achieved},
         'non_clinical': {'total': non_clinical_kpis, 'achieved': non_clinical_achieved},
     }
 
@@ -545,7 +637,7 @@ def leadership_dashboard():
     except ValueError:
         sel_label = sel_month
 
-    # ===== BUILD HEATMAP ROWS (grouped by category) =====
+    # ===== HEATMAP ROWS =====
     grouped = {}
     for k in sorted(kpis, key=lambda x: (x.category or "", x.kpi_id or "")):
         cat = k.category or "Uncategorised"
@@ -555,25 +647,21 @@ def leadership_dashboard():
         for mnum in range(1, 13):
             r = year_map.get((k.id, mnum))
             if not r or not r.result_value:
-                month_cells.append({
-                    "display": "—", "is_below": False, "is_good": False
-                })
+                month_cells.append({"display": "—", "is_below": False, "is_good": False})
                 continue
 
             rv = r.result_value
             is_below = _is_below_threshold(r.status, rv, k.threshold)
-            is_good = (r.status == 'Achieved') or (not is_below and r.status not in ('Data Pending', 'Not Applicable'))
+            is_good = (r.status == 'Achieved') or (
+                not is_below and r.status not in ('Data Pending', 'Not Applicable')
+            )
 
             try:
                 disp = str(int(float(rv))) if float(rv).is_integer() else rv
             except Exception:
                 disp = rv
 
-            month_cells.append({
-                "display": disp,
-                "is_below": is_below,
-                "is_good": is_good,
-            })
+            month_cells.append({"display": disp, "is_below": is_below, "is_good": is_good})
 
         grouped[cat].append({
             "kpi_id": k.kpi_id,
@@ -582,7 +670,6 @@ def leadership_dashboard():
             "months": month_cells,
         })
 
-    # Preserve nice category order if numeric prefix exists
     heatmap_rows = sorted(grouped.items(), key=lambda kv: kv[0].lower())
 
     return render_template(
@@ -597,25 +684,33 @@ def leadership_dashboard():
     )
 
 
+# =====================================================
+#  EXPORTS
+# =====================================================
 @main_bp.route("/export-kpi-register")
 @full_access_required
 def export_kpi_register():
     from openpyxl import Workbook
     from io import BytesIO
     from openpyxl.styles import Font, PatternFill
+
     wb = Workbook()
     ws = wb.active
     ws.title = "KPI Register"
+
     headers = ["KPI ID", "Type", "Category", "Department", "Description", "Threshold"]
     ws.append(headers)
     for col in range(1, 7):
         c = ws.cell(row=1, column=col)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F497D")
+
     for k in KpiRegister.query.order_by(KpiRegister.kpi_id).all():
         ws.append([k.kpi_id, k.kpi_type, k.category, k.department, k.description, k.threshold])
+
     for col in ws.columns:
         ws.column_dimensions[col[0].column_letter].width = max(len(str(c.value or '')) for c in col) + 3
+
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -629,24 +724,31 @@ def export_kpi_tracker():
     from openpyxl import Workbook
     from io import BytesIO
     from openpyxl.styles import Font, PatternFill
+
     sel_month = request.args.get("month") or date.today().strftime("%Y-%m")
     sel_dept = request.args.get("department", "All")
+
     query = KpiRegister.query
     if current_user.role == ROLE_FOCAL_PERSON and current_user.department:
         query = query.filter(KpiRegister.department == current_user.department)
     elif sel_dept != "All":
         query = query.filter(KpiRegister.department == sel_dept)
+
     kpis = query.order_by(KpiRegister.kpi_id).all()
     results = {int(r.kpi_id): r for r in KpiMonthlyResult.query.filter_by(month=sel_month).all()}
+
     wb = Workbook()
     ws = wb.active
     ws.title = f"KPI Results {sel_month}"
-    headers = ["KPI ID", "Department", "Description", "Threshold", "Result Achieved", "Status", "Data Source", "Remarks"]
+
+    headers = ["KPI ID", "Department", "Description", "Threshold",
+               "Result Achieved", "Status", "Data Source", "Remarks"]
     ws.append(headers)
     for col in range(1, 9):
         c = ws.cell(row=1, column=col)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F497D")
+
     for k in kpis:
         r = results.get(k.id)
         ws.append([
@@ -654,8 +756,10 @@ def export_kpi_tracker():
             r.result_value if r else "", r.status if r else "Data Pending",
             r.data_source if r else "", r.remarks if r else ""
         ])
+
     for col in ws.columns:
         ws.column_dimensions[col[0].column_letter].width = max(len(str(c.value or '')) for c in col) + 3
+
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -669,21 +773,29 @@ def export_submission_logs():
     from openpyxl import Workbook
     from io import BytesIO
     from openpyxl.styles import Font, PatternFill
+
     start, end = _parse_range(request)
     rows = _filtered_logs(start, end)
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Submission Logs"
-    headers = ["Date", "Time", "Department", "Focal Person", "Score", "Grade", "Band", "Submitted By"]
+
+    headers = ["Date", "Time", "Department", "Focal Person",
+               "Score", "Grade", "Band", "Submitted By"]
     ws.append(headers)
     for col in range(1, 9):
         c = ws.cell(row=1, column=col)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F497D")
+
     for l in rows:
-        ws.append([l.date.strftime("%Y-%m-%d"), l.time, l.department, l.officer, l.score, l.grade_label, l.band, l.submitted_by])
+        ws.append([l.date.strftime("%Y-%m-%d"), l.time, l.department, l.officer,
+                   l.score, l.grade_label, l.band, l.submitted_by])
+
     for col in ws.columns:
         ws.column_dimensions[col[0].column_letter].width = max(len(str(c.value or '')) for c in col) + 3
+
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -692,7 +804,7 @@ def export_submission_logs():
 
 
 # =====================================================
-#  DATA VALIDATION PLANNER (PER-STAFF AREA)
+#  DATA VALIDATION PLANNER
 # =====================================================
 DEFAULT_VALIDATION_STAFF = [
     ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
@@ -701,8 +813,10 @@ DEFAULT_VALIDATION_STAFF = [
     ("Mr. Haroon Badshah", "#65a30d", "Olive green"),
     ("Ms. Anisha", "#ec4899", "Pink"),
 ]
+
 MONTH_NAMES = ["January","February","March","April","May","June",
                "July","August","September","October","November","December"]
+
 COLOR_NAMES = {
     "#27ae60": "Green", "#3498db": "Blue", "#84cc16": "Lime green",
     "#65a30d": "Olive green", "#ec4899": "Pink", "#f39c12": "Amber",
@@ -757,13 +871,11 @@ def data_validation_planner():
     for a in assigns:
         days_per_staff[a.staff_id] = days_per_staff.get(a.staff_id, 0) + 1
 
-    staff_payload = []
-    for s in staff_rows:
-        staff_payload.append({
-            "id": s.id, "name": s.name, "color": s.color,
-            "color_name": s.color_name or COLOR_NAMES.get(s.color, "Custom"),
-            "days_assigned": days_per_staff.get(s.id, 0),
-        })
+    staff_payload = [{
+        "id": s.id, "name": s.name, "color": s.color,
+        "color_name": s.color_name or COLOR_NAMES.get(s.color, "Custom"),
+        "days_assigned": days_per_staff.get(s.id, 0),
+    } for s in staff_rows]
 
     cal = _cal.Calendar(firstweekday=0)
     month_days = cal.monthdayscalendar(sel_year, sel_month_num)
@@ -783,34 +895,29 @@ def data_validation_planner():
                 "assignments": by_day.get(iso, []),
             })
 
-    workdays_total = sum(
-        1 for d in range(1, last_day_num + 1)
-        if date(sel_year, sel_month_num, d).weekday() < 5
-    )
+    workdays_total = sum(1 for d in range(1, last_day_num + 1)
+                         if date(sel_year, sel_month_num, d).weekday() < 5)
     past_workdays = [
         date(sel_year, sel_month_num, d)
         for d in range(1, last_day_num + 1)
         if date(sel_year, sel_month_num, d).weekday() < 5
         and date(sel_year, sel_month_num, d) <= today
     ]
+
     conducted = sum(1 for d in past_workdays if d.isoformat() in by_day)
     missed = len(past_workdays) - conducted
     compliance_pct = round((conducted / len(past_workdays) * 100), 1) if past_workdays else 0
 
     staff_summary = []
     for s in staff_rows:
-        s_past_assigned = sum(
-            1 for a in assigns
-            if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today
-        )
-        s_total_assigned = days_per_staff.get(s.id, 0)
-        pct = round((s_past_assigned / s_total_assigned * 100), 1) if s_total_assigned else 0
+        s_past = sum(1 for a in assigns
+                     if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today)
+        s_total = days_per_staff.get(s.id, 0)
+        pct = round((s_past / s_total * 100), 1) if s_total else 0
         staff_summary.append({
             "name": s.name, "color": s.color,
-            "assigned": s_total_assigned,
-            "conducted": s_past_assigned,
-            "missed": s_total_assigned - s_past_assigned,
-            "pct": min(pct, 100),
+            "assigned": s_total, "conducted": s_past,
+            "missed": s_total - s_past, "pct": min(pct, 100),
         })
 
     return render_template(
@@ -924,6 +1031,7 @@ def export_validation_schedule():
         ValidationAssignment.assign_date >= first_day,
         ValidationAssignment.assign_date <= last_day
     ).all()
+
     by_day = {}
     for a in assigns:
         by_day.setdefault(a.assign_date, []).append((a.staff.name, a.area or "—"))
@@ -935,6 +1043,7 @@ def export_validation_schedule():
     ws.title = f"Schedule {sel_month}"
     ws.append([f"Data Validation Schedule – {MONTH_NAMES[sel_month_num-1]} {sel_year}"])
     ws.append(["Date", "Day", "Staff Assigned", "Department / Area"])
+
     for d in range(1, last_day_num + 1):
         d_obj = date(sel_year, sel_month_num, d)
         pairs = by_day.get(d_obj, [])
@@ -943,6 +1052,7 @@ def export_validation_schedule():
                 ws.append([d_obj.isoformat(), d_obj.strftime("%A"), staff_name, area])
         else:
             ws.append([d_obj.isoformat(), d_obj.strftime("%A"), "—", "—"])
+
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -1001,7 +1111,8 @@ def export_validation_summary():
     ws.append(["Staff Name", "Assigned Days", "Conducted", "Missed", "Completion %"])
     for s in staff_rows:
         s_total = sum(1 for a in assigns if a.staff_id == s.id)
-        s_past = sum(1 for a in assigns if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today)
+        s_past = sum(1 for a in assigns
+                     if a.staff_id == s.id and a.assign_date.weekday() < 5 and a.assign_date <= today)
         ws.append([
             s.name, s_total, s_past, s_total - s_past,
             f"{round(s_past/s_total*100,1) if s_total else 0}%"
@@ -1016,6 +1127,9 @@ def export_validation_summary():
     )
 
 
+# =====================================================
+#  APP FACTORY
+# =====================================================
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
@@ -1091,4 +1205,6 @@ app = create_app()
 
 if __name__ == "__main__":
     print("Starting QA KPI Dashboard...")
+    print("App built successfully!")
+    print("Starting server on http://127.0.0.1:5000")
     app.run(debug=False, host="0.0.0.0", port=5000, use_reloader=False, threaded=True)
