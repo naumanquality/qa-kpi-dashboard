@@ -116,6 +116,18 @@ def _is_below_threshold(status, result_value, thresh_str):
         return rv >= tv
     return False
 
+def status_class(status):
+    """Map a KPI status string to its CSS class."""
+    mapping = {
+        "Achieved": "status-achieved",
+        "Below Threshold": "status-below",
+        "Above Threshold": "status-above",
+        "Data Pending": "status-pending",
+        "Not Applicable": "status-na",
+        "Under Review": "status-review",
+    }
+    return mapping.get(status, "status-pending")
+
 
 # =====================================================
 #  CORE ROUTES
@@ -1178,6 +1190,7 @@ def create_app():
             "PENDING_COLOR": PENDING_COLOR,
             "MONTHS": MONTHS_SHORT,
             "today_iso": date.today().isoformat(),
+	    "status_class": status_class,
         }
     return app
 

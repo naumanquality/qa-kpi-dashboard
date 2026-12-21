@@ -1,5 +1,64 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+  /* Status dropdown coloring */
+  select.status-select {
+    min-width: 140px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12.5px;
+    border: 1px solid #cbd5e1;
+    cursor: pointer;
+    outline: none;
+    transition: background .15s, color .15s;
+  }
+
+  /* Achieved → Green */
+  select.status-achieved {
+    background-color: #27ae60 !important;
+    color: #ffffff !important;
+    border-color: #1e8449 !important;
+  }
+  /* Below Threshold → Red */
+  select.status-below {
+    background-color: #e74c3c !important;
+    color: #ffffff !important;
+    border-color: #b03a2e !important;
+  }
+  /* Above Threshold → Amber */
+  select.status-above {
+    background-color: #f39c12 !important;
+    color: #ffffff !important;
+    border-color: #d68910 !important;
+  }
+  /* Data Pending → Grey */
+  select.status-pending {
+    background-color: #7f8c8d !important;
+    color: #ffffff !important;
+    border-color: #5d6d7e !important;
+  }
+  /* Not Applicable → Light Slate */
+  select.status-na {
+    background-color: #95a5a6 !important;
+    color: #ffffff !important;
+    border-color: #7f8c8d !important;
+  }
+  /* Under Review → Blue */
+  select.status-review {
+    background-color: #2980b9 !important;
+    color: #ffffff !important;
+    border-color: #1f618d !important;
+  }
+
+  /* Make the dropdown options readable */
+  select.status-select option {
+    background: #ffffff !important;
+    color: #1e293b !important;
+    font-weight: 600;
+  }
+</style>
+
 <section class="panel">
   <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:12px;">
     <h2 style="margin:0;">📊 Monthly KPI Results Log</h2>
@@ -35,6 +94,7 @@
       </tr>
       {% for k in kpis %}
       {% set r = results.get(k.id) %}
+      {% set current_status = r.status if r else 'Data Pending' %}
       <tr>
         <td><b>{{ k.kpi_id }}</b></td>
         <td>{{ k.department }}</td>
@@ -51,10 +111,12 @@
             <input name="result_value" value="{{ r.result_value if r else '' }}" placeholder="Enter result..." style="min-width:100px; width:100%;">
           </td>
           <td>
-            <select name="status" required style="min-width:130px;">
+            <select name="status" required
+                    class="status-select {{ status_class(current_status) }}"
+                    onchange="updateStatusColor(this)">
               {% set statuses = ['Achieved', 'Below Threshold', 'Above Threshold', 'Data Pending', 'Not Applicable', 'Under Review'] %}
               {% for s in statuses %}
-                <option value="{{ s }}" {% if r and r.status == s %}selected{% endif %}>{{ s }}</option>
+                <option value="{{ s }}" {% if current_status == s %}selected{% endif %}>{{ s }}</option>
               {% endfor %}
             </select>
           </td>
@@ -73,4 +135,28 @@
     </table>
   </div>
 </section>
+
+<script>
+  const STATUS_CLASS_MAP = {
+    "Achieved": "status-achieved",
+    "Below Threshold": "status-below",
+    "Above Threshold": "status-above",
+    "Data Pending": "status-pending",
+    "Not Applicable": "status-na",
+    "Under Review": "status-review"
+  };
+
+  function updateStatusColor(selectEl) {
+    Object.values(STATUS_CLASS_MAP).forEach(cls => selectEl.classList.remove(cls));
+    const cls = STATUS_CLASS_MAP[selectEl.value] || "status-pending";
+    selectEl.classList.add(cls);
+  }
+
+  // Initialize all selects on page load
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('select.status-select').forEach(sel => {
+      updateStatusColor(sel);
+    });
+  });
+</script>
 {% endblock %}
