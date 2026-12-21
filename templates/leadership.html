@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 
 <style>
   .exec-header {
@@ -60,7 +61,6 @@
     border-radius: 10px; padding: 15px; margin-bottom: 20px;
   }
   .attention-panel h3 { color: #856404; margin-top: 0; }
-
   .table-executive th { background: #1F497D; color: white; }
 
   .empty-month-banner {
@@ -149,24 +149,24 @@
 <div class="chart-grid">
   <div class="chart-box">
     <h3>A. Overall KPI Status Distribution — {{ sel_label }}</h3>
-    <div style="height: 250px; display: flex; justify-content: center;">
+    <div style="height: 260px; display: flex; justify-content: center;">
       <canvas id="statusChart"></canvas>
     </div>
   </div>
   <div class="chart-box">
     <h3>B. Clinical vs Non-Clinical Performance</h3>
-    <div style="height: 250px;"><canvas id="compareChart"></canvas></div>
+    <div style="height: 260px;"><canvas id="compareChart"></canvas></div>
   </div>
 </div>
 
 <div class="chart-grid">
   <div class="chart-box">
     <h3>C. Category Performance (Achieved vs Total)</h3>
-    <div style="height: 250px;"><canvas id="categoryChart"></canvas></div>
+    <div style="height: 260px;"><canvas id="categoryChart"></canvas></div>
   </div>
   <div class="chart-box">
     <h3>D. Reporting Completeness</h3>
-    <div style="height: 250px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+    <div style="height: 260px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
       <div style="font-size: 48px; font-weight: bold; color: #1F497D;">{{ completeness }}%</div>
       <div style="color: #6b7a8c; font-size: 14px; margin-top: 10px;">
         {{ total - pending }} out of {{ total }} KPIs reported
@@ -298,22 +298,19 @@
 
 <!-- Charts JS -->
 <script>
-  // Compute percentages for Chart A (Status Distribution)
+  // Register datalabels plugin
+  Chart.register(ChartDataLabels);
+
   const statusLabels = {{ status_data.labels | tojson }};
   const statusData = {{ status_data.data | tojson }};
   const statusColors = {{ status_data.colors | tojson }};
   const statusTotal = statusData.reduce((a, b) => a + b, 0) || 1;
 
-  const statusLabelsWithPct = statusLabels.map((lbl, i) => {
-    const pct = ((statusData[i] / statusTotal) * 100).toFixed(1);
-    return `${lbl} (${pct}%)`;
-  });
-
-  // Chart A: Doughnut with percentage tooltips & legend labels
+  // ---- Chart A: Doughnut with % inside the slices, clean legend ----
   new Chart(document.getElementById('statusChart'), {
     type: 'doughnut',
     data: {
-      labels: statusLabelsWithPct,
+      labels: statusLabels,
       datasets: [{
         data: statusData,
         backgroundColor: statusColors,
@@ -327,40 +324,38 @@
         legend: {
           position: 'right',
           labels: {
-            generateLabels: function(chart) {
-              const data = chart.data;
-              if (data.labels.length && data.datasets.length) {
-                return data.labels.map((label, i) => {
-                  const value = data.datasets[0].data[i];
-                  const pct = ((value / statusTotal) * 100).toFixed(1);
-                  return {
-                    text: `${label} — ${pct}%`,
-                    fillStyle: data.datasets[0].backgroundColor[i],
-                    strokeStyle: data.datasets[0].backgroundColor[i],
-                    lineWidth: 1,
-                    hidden: false,
-                    index: i
-                  };
-                });
-              }
-              return [];
-            }
+            boxWidth: 16,
+            padding: 10
           }
         },
         tooltip: {
           callbacks: {
             label: function(context) {
-              const value = context.parsed;
-              const pct = ((value / statusTotal) * 100).toFixed(1);
-              return `${context.label}: ${value} (${pct}%)`;
+              const val = context.parsed;
+              const pct = ((val / statusTotal) * 100).toFixed(1);
+              return `${context.label}: ${val} (${pct}%)`;
             }
+          }
+        },
+        datalabels: {
+          color: '#ffffff',
+          font: { weight: '700', size: 11 },
+          formatter: function(value) {
+            if (!value) return ''; // hide 0% labels
+            const pct = ((value / statusTotal) * 100).toFixed(1);
+            return pct + '%';
+          },
+          display: function(context) {
+            // Only show labels for slices big enough to fit text
+            const pct = (context.dataset.data[context.dataIndex] / statusTotal) * 100;
+            return pct >= 5;
           }
         }
       }
     }
   });
 
-  // Chart B
+  // ---- Chart B ----
   new Chart(document.getElementById('compareChart'), {
     type: 'bar',
     data: {
@@ -370,10 +365,15 @@
         { label: 'Achieved', data: [{{ compare_data.clinical.achieved }}, {{ compare_data.non_clinical.achieved }}], backgroundColor: '#27ae60' }
       ]
     },
-    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { y: { beginAtZero: true } },
+      plugins: { datalabels: { display: false } }
+    }
   });
 
-  // Chart C
+  // ---- Chart C ----
   new Chart(document.getElementById('categoryChart'), {
     type: 'bar',
     data: {
@@ -384,12 +384,15 @@
       ]
     },
     options: {
-      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-      scales: { x: { beginAtZero: true } }
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { x: { beginAtZero: true } },
+      plugins: { datalabels: { display: false } }
     }
   });
 
-  // Table search filter
+  // Table search
   function filterTable() {
     const input = document.getElementById("kpiSearch");
     const filter = input.value.toLowerCase();
