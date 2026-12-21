@@ -69,64 +69,38 @@
   }
   .empty-month-banner b { color: #154360; }
 
-  /* ===== KPI STATUS HEATMAP ===== */
+  /* Heatmap */
   .heatmap-wrap {
     background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
     overflow-x: auto; margin-top: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.04);
   }
-  .heatmap-table {
-    width: 100%; border-collapse: collapse; font-size: 13px;
-  }
+  .heatmap-table { width: 100%; border-collapse: collapse; font-size: 13px; }
   .heatmap-table thead th {
     background: #1F497D; color: #fff; padding: 10px 12px;
     text-align: left; font-weight: 700; font-size: 13px;
     border-bottom: 2px solid #163a63; white-space: nowrap;
   }
-  .heatmap-table thead th.month-col {
-    text-align: center; min-width: 62px;
-  }
+  .heatmap-table thead th.month-col { text-align: center; min-width: 62px; }
   .heatmap-table tbody td {
-    padding: 9px 12px; border-bottom: 1px solid #eef2f7;
-    vertical-align: middle;
+    padding: 9px 12px; border-bottom: 1px solid #eef2f7; vertical-align: middle;
   }
-  .heatmap-table tbody td.kpi-id {
-    font-weight: 700; color: #1e293b; white-space: nowrap;
-  }
-  .heatmap-table tbody td.desc {
-    white-space: normal; max-width: 360px; color: #334155;
-  }
-  .heatmap-table tbody td.thresh {
-    white-space: nowrap; color: #475569; font-weight: 600;
-  }
+  .heatmap-table tbody td.kpi-id { font-weight: 700; color: #1e293b; white-space: nowrap; }
+  .heatmap-table tbody td.desc { white-space: normal; max-width: 360px; color: #334155; }
+  .heatmap-table tbody td.thresh { white-space: nowrap; color: #475569; font-weight: 600; }
   .heatmap-table tbody td.val {
-    text-align: center; font-weight: 700; color: #1e293b;
-    border-left: 1px solid #f1f5f9;
+    text-align: center; font-weight: 700; color: #1e293b; border-left: 1px solid #f1f5f9;
   }
-
   .heatmap-table td.cell-below {
-    background: #ffb3b3 !important;
-    color: #b71c1c !important;
-    font-weight: 800;
+    background: #ffb3b3 !important; color: #b71c1c !important; font-weight: 800;
     border: 1px solid #e57373;
   }
-  .heatmap-table td.cell-good {
-    background: #f0fdf4;
-    color: #166534;
-  }
-  .heatmap-table td.cell-pending {
-    color: #94a3b8;
-    font-weight: 500;
-  }
-
+  .heatmap-table td.cell-good { background: #f0fdf4; color: #166534; }
+  .heatmap-table td.cell-pending { color: #94a3b8; font-weight: 500; }
   .heatmap-table tr.cat-row td {
-    background: #eef6fb !important;
-    color: #1F497D !important;
-    font-weight: 800 !important;
-    font-size: 13.5px;
-    letter-spacing: 0.3px;
-    border-top: 2px solid #1F497D;
-    border-bottom: 1px solid #cbd5e1;
-    padding: 9px 12px;
+    background: #eef6fb !important; color: #1F497D !important;
+    font-weight: 800 !important; font-size: 13.5px;
+    letter-spacing: 0.3px; border-top: 2px solid #1F497D;
+    border-bottom: 1px solid #cbd5e1; padding: 9px 12px;
   }
 </style>
 
@@ -204,7 +178,7 @@
   </div>
 </div>
 
-<!-- ===== 1. AREAS REQUIRING COMMAND ATTENTION (ABOVE) ===== -->
+<!-- 1. AREAS REQUIRING COMMAND ATTENTION -->
 <div class="attention-panel">
   <h3>⚠️ AREAS REQUIRING COMMAND ATTENTION — {{ sel_label }}</h3>
   <p style="font-size: 13px; color: #856404; margin-top: -5px;">
@@ -240,7 +214,7 @@
   </div>
 </div>
 
-<!-- ===== 2. DETAILED KPI REGISTER (ABOVE HEATMAP) ===== -->
+<!-- 2. DETAILED KPI REGISTER -->
 <div class="chart-box" style="margin-bottom: 20px;">
   <h3>📋 Detailed KPI Register — {{ sel_label }} (Search &amp; Filter)</h3>
   <input type="text" id="kpiSearch" onkeyup="filterTable()" placeholder="🔍 Search by KPI ID, Department, or Description..." style="width: 100%; margin-bottom: 15px; padding: 10px;">
@@ -274,7 +248,7 @@
   </div>
 </div>
 
-<!-- ===== 3. KPI STATUS HEATMAP (AT BOTTOM) ===== -->
+<!-- 3. KPI STATUS HEATMAP -->
 <section class="heatmap-wrap">
   <table class="heatmap-table">
     <thead>
@@ -324,19 +298,69 @@
 
 <!-- Charts JS -->
 <script>
+  // Compute percentages for Chart A (Status Distribution)
+  const statusLabels = {{ status_data.labels | tojson }};
+  const statusData = {{ status_data.data | tojson }};
+  const statusColors = {{ status_data.colors | tojson }};
+  const statusTotal = statusData.reduce((a, b) => a + b, 0) || 1;
+
+  const statusLabelsWithPct = statusLabels.map((lbl, i) => {
+    const pct = ((statusData[i] / statusTotal) * 100).toFixed(1);
+    return `${lbl} (${pct}%)`;
+  });
+
+  // Chart A: Doughnut with percentage tooltips & legend labels
   new Chart(document.getElementById('statusChart'), {
     type: 'doughnut',
     data: {
-      labels: {{ status_data.labels | tojson }},
+      labels: statusLabelsWithPct,
       datasets: [{
-        data: {{ status_data.data | tojson }},
-        backgroundColor: {{ status_data.colors | tojson }},
+        data: statusData,
+        backgroundColor: statusColors,
         borderWidth: 1
       }]
     },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: {
+            generateLabels: function(chart) {
+              const data = chart.data;
+              if (data.labels.length && data.datasets.length) {
+                return data.labels.map((label, i) => {
+                  const value = data.datasets[0].data[i];
+                  const pct = ((value / statusTotal) * 100).toFixed(1);
+                  return {
+                    text: `${label} — ${pct}%`,
+                    fillStyle: data.datasets[0].backgroundColor[i],
+                    strokeStyle: data.datasets[0].backgroundColor[i],
+                    lineWidth: 1,
+                    hidden: false,
+                    index: i
+                  };
+                });
+              }
+              return [];
+            }
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const value = context.parsed;
+              const pct = ((value / statusTotal) * 100).toFixed(1);
+              return `${context.label}: ${value} (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
   });
 
+  // Chart B
   new Chart(document.getElementById('compareChart'), {
     type: 'bar',
     data: {
@@ -349,6 +373,7 @@
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
   });
 
+  // Chart C
   new Chart(document.getElementById('categoryChart'), {
     type: 'bar',
     data: {
@@ -364,6 +389,7 @@
     }
   });
 
+  // Table search filter
   function filterTable() {
     const input = document.getElementById("kpiSearch");
     const filter = input.value.toLowerCase();
