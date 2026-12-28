@@ -12,49 +12,12 @@
   }
   .exec-header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
   .exec-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.85; }
-<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
-            padding:12px 16px; margin-bottom:20px; display:flex; flex-wrap:wrap;
-            gap:10px; align-items:center;">
-  <b style="color:#1F497D;">📥 Download Reports:</b>
-
-  <a href="{{ url_for('main.export_leadership_excel', period='month:' ~ sel_month) }}"
-     class="btn" style="background:#27ae60;">Monthly ({{ sel_label }})</a>
-
-  <a href="{{ url_for('main.export_leadership_excel', period='q1', year=sel_month[:4]) }}"
-     class="btn" style="background:#2980b9;">Q1 (Jan–Mar)</a>
-  <a href="{{ url_for('main.export_leadership_excel', period='q2', year=sel_month[:4]) }}"
-     class="btn" style="background:#2980b9;">Q2 (Apr–Jun)</a>
-  <a href="{{ url_for('main.export_leadership_excel', period='q3', year=sel_month[:4]) }}"
-     class="btn" style="background:#2980b9;">Q3 (Jul–Sep)</a>
-  <a href="{{ url_for('main.export_leadership_excel', period='q4', year=sel_month[:4]) }}"
-     class="btn" style="background:#2980b9;">Q4 (Oct–Dec)</a>
-
-  <a href="{{ url_for('main.export_leadership_excel', period='h1', year=sel_month[:4]) }}"
-     class="btn" style="background:#8e44ad;">Jan–Jun</a>
-  <a href="{{ url_for('main.export_leadership_excel', period='h2', year=sel_month[:4]) }}"
-     class="btn" style="background:#8e44ad;">Jul–Dec</a>
-
-  <a href="{{ url_for('main.export_leadership_excel', period='year', year=sel_month[:4]) }}"
-     class="btn" style="background:#e74c3c;">Yearly (Jan–Dec)</a>
-</div>
 
   .month-form { margin: 0 0 10px 0; text-align: right; }
   .month-form label {
     display: block; color: #fff; font-size: 11px; letter-spacing: .5px;
     text-transform: uppercase; margin-bottom: 4px; font-weight: 600; opacity: .85;
   }
-<div style="text-align: right; font-size: 13px;">
-  <form method="get" action="{{ url_for('main.leadership_dashboard') }}" class="month-form">
-    ...
-
-<!-- Export buttons -->
-<div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:8px;">
-  <a href="{{ url_for('main.export_leadership_excel', period='month:' ~ sel_month) }}"
-     style="background:#27ae60; color:#fff; text-decoration:none; padding:8px 12px; border-radius:6px; font-weight:700; font-size:12px;">
-    ⬇ Monthly Excel
-  </a>
-</div>
-
   .month-form select {
     min-width: 200px; padding: 9px 12px; border-radius: 8px;
     border: 1px solid rgba(255,255,255,.45);
@@ -139,6 +102,18 @@
     letter-spacing: 0.3px; border-top: 2px solid #1F497D;
     border-bottom: 1px solid #cbd5e1; padding: 9px 12px;
   }
+
+  /* Download buttons */
+  .btn {
+    display:inline-block; color:#fff; text-decoration:none;
+    padding:8px 14px; border-radius:6px; font-weight:700; font-size:12px;
+  }
+  .btn:hover { opacity:.9; }
+  .export-bar {
+    background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
+    padding:12px 16px; margin-bottom:20px; display:flex; flex-wrap:wrap;
+    gap:10px; align-items:center;
+  }
 </style>
 
 <!-- Header -->
@@ -159,6 +134,31 @@
     <div>Prepared by: <b>Quality Assurance Dept</b></div>
     <div>Date: {{ today_iso }}</div>
   </div>
+</div>
+
+<!-- 📥 Download Reports bar -->
+<div class="export-bar">
+  <b style="color:#1F497D;">📥 Download Reports:</b>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='month:' ~ sel_month) }}"
+     class="btn" style="background:#27ae60;">Monthly ({{ sel_label }})</a>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='q1', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q1 (Jan–Mar)</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='q2', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q2 (Apr–Jun)</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='q3', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q3 (Jul–Sep)</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='q4', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q4 (Oct–Dec)</a>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='h1', year=sel_month[:4]) }}"
+     class="btn" style="background:#8e44ad;">Jan–Jun</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='h2', year=sel_month[:4]) }}"
+     class="btn" style="background:#8e44ad;">Jul–Dec</a>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='year', year=sel_month[:4]) }}"
+     class="btn" style="background:#e74c3c;">Yearly (Jan–Dec)</a>
 </div>
 
 {% if pending == total and total > 0 %}
@@ -335,7 +335,6 @@
 
 <!-- Charts JS -->
 <script>
-  // Register datalabels plugin
   Chart.register(ChartDataLabels);
 
   const statusLabels = {{ status_data.labels | tojson }};
@@ -343,28 +342,17 @@
   const statusColors = {{ status_data.colors | tojson }};
   const statusTotal = statusData.reduce((a, b) => a + b, 0) || 1;
 
-  // ---- Chart A: Doughnut with % inside the slices, clean legend ----
   new Chart(document.getElementById('statusChart'), {
     type: 'doughnut',
     data: {
       labels: statusLabels,
-      datasets: [{
-        data: statusData,
-        backgroundColor: statusColors,
-        borderWidth: 1
-      }]
+      datasets: [{ data: statusData, backgroundColor: statusColors, borderWidth: 1 }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: {
-          position: 'right',
-          labels: {
-            boxWidth: 16,
-            padding: 10
-          }
-        },
+        legend: { position: 'right', labels: { boxWidth: 16, padding: 10 } },
         tooltip: {
           callbacks: {
             label: function(context) {
@@ -378,12 +366,11 @@
           color: '#ffffff',
           font: { weight: '700', size: 11 },
           formatter: function(value) {
-            if (!value) return ''; // hide 0% labels
+            if (!value) return '';
             const pct = ((value / statusTotal) * 100).toFixed(1);
             return pct + '%';
           },
           display: function(context) {
-            // Only show labels for slices big enough to fit text
             const pct = (context.dataset.data[context.dataIndex] / statusTotal) * 100;
             return pct >= 5;
           }
@@ -392,7 +379,6 @@
     }
   });
 
-  // ---- Chart B ----
   new Chart(document.getElementById('compareChart'), {
     type: 'bar',
     data: {
@@ -402,15 +388,9 @@
         { label: 'Achieved', data: [{{ compare_data.clinical.achieved }}, {{ compare_data.non_clinical.achieved }}], backgroundColor: '#27ae60' }
       ]
     },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { y: { beginAtZero: true } },
-      plugins: { datalabels: { display: false } }
-    }
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { datalabels: { display: false } } }
   });
 
-  // ---- Chart C ----
   new Chart(document.getElementById('categoryChart'), {
     type: 'bar',
     data: {
@@ -420,16 +400,9 @@
         { label: 'Achieved', data: {{ categories.values() | map(attribute='achieved') | list | tojson }}, backgroundColor: '#27ae60' }
       ]
     },
-    options: {
-      indexAxis: 'y',
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { x: { beginAtZero: true } },
-      plugins: { datalabels: { display: false } }
-    }
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true } }, plugins: { datalabels: { display: false } } }
   });
 
-  // Table search
   function filterTable() {
     const input = document.getElementById("kpiSearch");
     const filter = input.value.toLowerCase();
@@ -441,11 +414,4 @@
     }
   }
 </script>
-<style>
-  .btn {
-    display:inline-block; color:#fff; text-decoration:none;
-    padding:8px 14px; border-radius:6px; font-weight:700; font-size:12px;
-  }
-  .btn:hover { opacity:.9; }
-</style>
 {% endblock %}
