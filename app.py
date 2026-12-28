@@ -116,8 +116,8 @@ def _is_below_threshold(status, result_value, thresh_str):
         return rv >= tv
     return False
 
+
 def status_class(status):
-    """Map a KPI status string to its CSS class."""
     mapping = {
         "Achieved": "status-achieved",
         "Below Threshold": "status-below",
@@ -814,6 +814,7 @@ def export_submission_logs():
     return send_file(buf, as_attachment=True, download_name=f"QA_Submission_Logs_{start}_to_{end}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
+
 # =====================================================
 #  LEADERSHIP DASHBOARD EXPORT (month / quarter / year)
 # =====================================================
@@ -822,14 +823,8 @@ MONTH_NUM_MAP = {m: i + 1 for i, m in enumerate(
      "July","August","September","October","November","December"]
 )}
 
+
 def _month_range_from_label(period: str, year: int):
-    """
-    Return list of month numbers (1..12) for a given period label:
-      - 'month:YYYY-MM'   -> [m]
-      - 'q1'..'q4'        -> quarters
-      - 'h1'/'h2'         -> half years
-      - 'year'            -> 1..12
-    """
     p = period.lower()
     if p.startswith("month:"):
         y, m = p.split(":")[1].split("-")
@@ -848,7 +843,6 @@ def _month_range_from_label(period: str, year: int):
         return year, [7, 8, 9, 10, 11, 12]
     if p == "year":
         return year, list(range(1, 13))
-    # fallback → current month
     today = date.today()
     return today.year, [today.month]
 
@@ -856,14 +850,9 @@ def _month_range_from_label(period: str, year: int):
 @main_bp.route("/leadership-dashboard/export")
 @login_required
 def export_leadership_excel():
-    """
-    Download KPI history Excel for a selected month / quarter / half-year / year.
-    Query params:
-      period = month:YYYY-MM | q1..q4 | h1 | h2 | year
-      year   = YYYY  (optional; inferred from month:YYYY-MM if present)
-    """
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
     from io import BytesIO
     from flask import current_app
 
@@ -872,7 +861,6 @@ def export_leadership_excel():
         year_arg = request.args.get("year", type=int)
 
         if period.startswith("month:"):
-            # e.g. month:2026-11
             part = period.split(":", 1)[1]
             if "-" not in part:
                 raise ValueError("Invalid month format")
@@ -897,7 +885,6 @@ def export_leadership_excel():
 
         kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
 
-        # Fetch all results for the year
         all_year_results = KpiMonthlyResult.query.filter(
             KpiMonthlyResult.month.like(f"{sel_year}-%")
         ).all()
@@ -910,7 +897,6 @@ def export_leadership_excel():
             except Exception:
                 continue
 
-        # ---- Build workbook ----
         wb = Workbook()
         ws = wb.active
         ws.title = "Leadership Report"
@@ -975,12 +961,20 @@ def export_leadership_excel():
 
             row_idx += 1
 
-        # Auto column widths
-        for col in ws.columns:
-            max_len = max(len(str(c.value or "")) for c in col)
-            ws.column_dimensions[col[0].column_letter].width = max(12, max_len + 2)
+        # Safe column widths (handles MergedCell safely)
+        for col_idx in range(1, ws.max_column + 1):
+            max_len = 0
+            for row_idx2 in range(1, ws.max_row + 1):
+                cell = ws.cell(row=row_idx2, column=col_idx)
+                val = cell.value
+                try:
+                    if val is not None:
+                        max_len = max(max_len, len(str(val)))
+                except Exception:
+                    pass
+            col_letter = get_column_letter(col_idx)
+            ws.column_dimensions[col_letter].width = max(12, max_len + 2)
 
-        # Save and send
         buf = BytesIO()
         wb.save(buf)
         buf.seek(0)
@@ -994,11 +988,11 @@ def export_leadership_excel():
         )
 
     except Exception as e:
-        # Log the real error to Vercel runtime logs so you can see it
         current_app.logger.error(f"Leadership export failed: {e}")
         print(f"Leadership export failed: {e}")
         flash(f"Could not generate Excel report: {e}", "error")
         return redirect(url_for("main.leadership_dashboard"))
+
 
 # =====================================================
 #  DATA VALIDATION PLANNER
@@ -1375,7 +1369,7 @@ def create_app():
             "PENDING_COLOR": PENDING_COLOR,
             "MONTHS": MONTHS_SHORT,
             "today_iso": date.today().isoformat(),
-	    "status_class": status_class,
+            "status_class": status_class,
         }
     return app
 
