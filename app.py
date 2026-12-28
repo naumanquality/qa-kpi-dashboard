@@ -865,125 +865,140 @@ def export_leadership_excel():
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from io import BytesIO
+    from flask import current_app
 
-    period = (request.args.get("period") or "month").strip().lower()
-    year_arg = request.args.get("year", type=int)
+    try:
+        period = (request.args.get("period") or "month").strip().lower()
+        year_arg = request.args.get("year", type=int)
 
-    if period.startswith("month:"):
-        _, months = _month_range_from_label(period, year_arg or date.today().year)
-        sel_year = int(period.split(":")[1].split("-")[0])
-    else:
-        sel_year = year_arg or date.today().year
-        sel_year, months = _month_range_from_label(period, sel_year)
+        if period.startswith("month:"):
+            # e.g. month:2026-11
+            part = period.split(":", 1)[1]
+            if "-" not in part:
+                raise ValueError("Invalid month format")
+            y_str, m_str = part.split("-", 1)
+            sel_year = int(y_str)
+            month_num = int(m_str)
+            months = [month_num]
+            report_title = f"Monthly Report ({sel_year}-{month_num:02d})"
+        else:
+            sel_year = year_arg or date.today().year
+            sel_year, months = _month_range_from_label(period, sel_year)
+            period_label_map = {
+                "q1": f"Q1 ({sel_year}: Jan–Mar)",
+                "q2": f"Q2 ({sel_year}: Apr–Jun)",
+                "q3": f"Q3 ({sel_year}: Jul–Sep)",
+                "q4": f"Q4 ({sel_year}: Oct–Dec)",
+                "h1": f"Half-Year 1 ({sel_year}: Jan–Jun)",
+                "h2": f"Half-Year 2 ({sel_year}: Jul–Dec)",
+                "year": f"Yearly Report ({sel_year}: Jan–Dec)",
+            }
+            report_title = period_label_map.get(period, f"Report ({sel_year})")
 
-    kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
+        kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
 
-    # fetch all results for the year
-    all_year_results = KpiMonthlyResult.query.filter(
-        KpiMonthlyResult.month.like(f"{sel_year}-%")
-    ).all()
+        # Fetch all results for the year
+        all_year_results = KpiMonthlyResult.query.filter(
+            KpiMonthlyResult.month.like(f"{sel_year}-%")
+        ).all()
 
-    # map (kpi_id, month_num) -> result
-    res_map = {}
-    for r in all_year_results:
-        try:
-            mnum = int(r.month.split("-")[1])
-            res_map[(int(r.kpi_id), mnum)] = r
-        except Exception:
-            pass
-
-    # ---- Build workbook ----
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Leadership Report"
-
-    # Title band
-    period_label_map = {
-        "q1": f"Q1 ({sel_year}: Jan–Mar)",
-        "q2": f"Q2 ({sel_year}: Apr–Jun)",
-        "q3": f"Q3 ({sel_year}: Jul–Sep)",
-        "q4": f"Q4 ({sel_year}: Oct–Dec)",
-        "h1": f"Half-Year 1 ({sel_year}: Jan–Jun)",
-        "h2": f"Half-Year 2 ({sel_year}: Jul–Dec)",
-        "year": f"Yearly Report ({sel_year}: Jan–Dec)",
-    }
-    if period.startswith("month:"):
-        m = months[0]
-        report_title = f"Monthly Report ({sel_year}-{m:02d})"
-    else:
-        report_title = period_label_map.get(period, f"Report ({sel_year})")
-
-    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=3 + len(months))
-    ws.cell(row=1, column=1, value=f"QA – KPI Dashboard | {report_title}").font = Font(size=16, bold=True, color="FFFFFF")
-    ws.cell(row=1, column=1).fill = PatternFill("solid", fgColor="1F497D")
-
-    # Header row
-    header_row = 2
-    headers = ["KPI ID", "Description", "Threshold"] + [
-        ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m - 1]
-        for m in months
-    ]
-    for col_idx, h in enumerate(headers, start=1):
-        c = ws.cell(row=header_row, column=col_idx, value=h)
-        c.font = Font(bold=True, color="FFFFFF")
-        c.fill = PatternFill("solid", fgColor="1F497D")
-        c.alignment = Alignment(horizontal="center", vertical="center")
-
-    # Data rows
-    row_idx = header_row + 1
-    for k in kpis:
-        ws.cell(row=row_idx, column=1, value=k.kpi_id).font = Font(bold=True)
-        ws.cell(row=row_idx, column=2, value=k.description)
-        ws.cell(row=row_idx, column=3, value=k.threshold)
-
-        for j, mnum in enumerate(months, start=4):
-            r = res_map.get((k.id, mnum))
-            if not r or not (r.result_value or "").strip():
-                cell = ws.cell(row=row_idx, column=j, value="—")
-                cell.alignment = Alignment(horizontal="center")
+        res_map = {}
+        for r in all_year_results:
+            try:
+                mnum = int(r.month.split("-")[1])
+                res_map[(int(r.kpi_id), mnum)] = r
+            except Exception:
                 continue
 
-            val_disp = r.result_value
-            try:
-                f = float(str(val_disp).replace('%', '').strip())
-                if f.is_integer():
-                    val_disp = str(int(f))
-            except Exception:
-                pass
+        # ---- Build workbook ----
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Leadership Report"
 
-            cell = ws.cell(row=row_idx, column=j, value=val_disp)
-            cell.alignment = Alignment(horizontal="center")
+        # Title band
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=3 + len(months))
+        title_cell = ws.cell(row=1, column=1, value=f"QA – KPI Dashboard | {report_title}")
+        title_cell.font = Font(size=16, bold=True, color="FFFFFF")
+        title_cell.fill = PatternFill("solid", fgColor="1F497D")
 
-            is_below = _is_below_threshold(r.status, r.result_value, k.threshold)
-            if is_below:
-                cell.fill = PatternFill("solid", fgColor="FFB3B3")
-                cell.font = Font(bold=True, color="B71C1C")
-            elif r.status == "Achieved":
-                cell.fill = PatternFill("solid", fgColor="E6F7EA")
-                cell.font = Font(color="166534")
-            # optional: light grey for pending
-            elif r.status in ("Data Pending", "Not Applicable", "Under Review"):
-                cell.fill = PatternFill("solid", fgColor="F1F5F9")
+        # Header row
+        header_row = 2
+        month_names_short = ["Jan","Feb","Mar","Apr","May","Jun",
+                             "Jul","Aug","Sep","Oct","Nov","Dec"]
+        headers = ["KPI ID", "Description", "Threshold"] + [
+            month_names_short[m - 1] for m in months
+        ]
+        for col_idx, h in enumerate(headers, start=1):
+            c = ws.cell(row=header_row, column=col_idx, value=h)
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="1F497D")
+            c.alignment = Alignment(horizontal="center", vertical="center")
 
-        row_idx += 1
+        # Data rows
+        row_idx = header_row + 1
+        for k in kpis:
+            ws.cell(row=row_idx, column=1, value=k.kpi_id or "").font = Font(bold=True)
+            ws.cell(row=row_idx, column=2, value=k.description or "")
+            ws.cell(row=row_idx, column=3, value=k.threshold or "")
 
-    # Auto column widths
-    for col in ws.columns:
-        max_len = max(len(str(c.value or "")) for c in col)
-        ws.column_dimensions[col[0].column_letter].width = max(12, max_len + 2)
+            for j, mnum in enumerate(months, start=4):
+                r = res_map.get((k.id, mnum))
+                if not r or not (r.result_value or "").strip():
+                    cell = ws.cell(row=row_idx, column=j, value="—")
+                    cell.alignment = Alignment(horizontal="center")
+                    continue
 
-    # Save and send
-    buf = BytesIO()
-    wb.save(buf)
-    buf.seek(0)
+                val_disp = r.result_value
+                try:
+                    f = float(str(val_disp).replace('%', '').strip())
+                    if f.is_integer():
+                        val_disp = str(int(f))
+                except Exception:
+                    pass
 
-    safe_title = report_title.replace(" ", "_").replace("/", "-")
-    return send_file(
-        buf,
-        as_attachment=True,
-        download_name=f"QA_KPI_{safe_title}.xlsx",
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+                cell = ws.cell(row=row_idx, column=j, value=val_disp)
+                cell.alignment = Alignment(horizontal="center")
+
+                try:
+                    is_below = _is_below_threshold(r.status or "", r.result_value or "", k.threshold or "")
+                except Exception:
+                    is_below = False
+
+                if is_below:
+                    cell.fill = PatternFill("solid", fgColor="FFB3B3")
+                    cell.font = Font(bold=True, color="B71C1C")
+                elif r.status == "Achieved":
+                    cell.fill = PatternFill("solid", fgColor="E6F7EA")
+                    cell.font = Font(color="166534")
+                elif r.status in ("Data Pending", "Not Applicable", "Under Review"):
+                    cell.fill = PatternFill("solid", fgColor="F1F5F9")
+
+            row_idx += 1
+
+        # Auto column widths
+        for col in ws.columns:
+            max_len = max(len(str(c.value or "")) for c in col)
+            ws.column_dimensions[col[0].column_letter].width = max(12, max_len + 2)
+
+        # Save and send
+        buf = BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+
+        safe_title = report_title.replace(" ", "_").replace("/", "-").replace(":", "-")
+        return send_file(
+            buf,
+            as_attachment=True,
+            download_name=f"QA_KPI_{safe_title}.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+    except Exception as e:
+        # Log the real error to Vercel runtime logs so you can see it
+        current_app.logger.error(f"Leadership export failed: {e}")
+        print(f"Leadership export failed: {e}")
+        flash(f"Could not generate Excel report: {e}", "error")
+        return redirect(url_for("main.leadership_dashboard"))
 
 # =====================================================
 #  DATA VALIDATION PLANNER
