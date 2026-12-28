@@ -12,12 +12,49 @@
   }
   .exec-header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
   .exec-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.85; }
+<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
+            padding:12px 16px; margin-bottom:20px; display:flex; flex-wrap:wrap;
+            gap:10px; align-items:center;">
+  <b style="color:#1F497D;">📥 Download Reports:</b>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='month:' ~ sel_month) }}"
+     class="btn" style="background:#27ae60;">Monthly ({{ sel_label }})</a>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='q1', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q1 (Jan–Mar)</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='q2', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q2 (Apr–Jun)</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='q3', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q3 (Jul–Sep)</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='q4', year=sel_month[:4]) }}"
+     class="btn" style="background:#2980b9;">Q4 (Oct–Dec)</a>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='h1', year=sel_month[:4]) }}"
+     class="btn" style="background:#8e44ad;">Jan–Jun</a>
+  <a href="{{ url_for('main.export_leadership_excel', period='h2', year=sel_month[:4]) }}"
+     class="btn" style="background:#8e44ad;">Jul–Dec</a>
+
+  <a href="{{ url_for('main.export_leadership_excel', period='year', year=sel_month[:4]) }}"
+     class="btn" style="background:#e74c3c;">Yearly (Jan–Dec)</a>
+</div>
 
   .month-form { margin: 0 0 10px 0; text-align: right; }
   .month-form label {
     display: block; color: #fff; font-size: 11px; letter-spacing: .5px;
     text-transform: uppercase; margin-bottom: 4px; font-weight: 600; opacity: .85;
   }
+<div style="text-align: right; font-size: 13px;">
+  <form method="get" action="{{ url_for('main.leadership_dashboard') }}" class="month-form">
+    ...
+
+<!-- Export buttons -->
+<div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:8px;">
+  <a href="{{ url_for('main.export_leadership_excel', period='month:' ~ sel_month) }}"
+     style="background:#27ae60; color:#fff; text-decoration:none; padding:8px 12px; border-radius:6px; font-weight:700; font-size:12px;">
+    ⬇ Monthly Excel
+  </a>
+</div>
+
   .month-form select {
     min-width: 200px; padding: 9px 12px; border-radius: 8px;
     border: 1px solid rgba(255,255,255,.45);
@@ -404,4 +441,11 @@
     }
   }
 </script>
+<style>
+  .btn {
+    display:inline-block; color:#fff; text-decoration:none;
+    padding:8px 14px; border-radius:6px; font-weight:700; font-size:12px;
+  }
+  .btn:hover { opacity:.9; }
+</style>
 {% endblock %}

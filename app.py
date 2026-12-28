@@ -814,6 +814,176 @@ def export_submission_logs():
     return send_file(buf, as_attachment=True, download_name=f"QA_Submission_Logs_{start}_to_{end}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
+# =====================================================
+#  LEADERSHIP DASHBOARD EXPORT (month / quarter / year)
+# =====================================================
+MONTH_NUM_MAP = {m: i + 1 for i, m in enumerate(
+    ["January","February","March","April","May","June",
+     "July","August","September","October","November","December"]
+)}
+
+def _month_range_from_label(period: str, year: int):
+    """
+    Return list of month numbers (1..12) for a given period label:
+      - 'month:YYYY-MM'   -> [m]
+      - 'q1'..'q4'        -> quarters
+      - 'h1'/'h2'         -> half years
+      - 'year'            -> 1..12
+    """
+    p = period.lower()
+    if p.startswith("month:"):
+        y, m = p.split(":")[1].split("-")
+        return int(y), [int(m)]
+    if p == "q1":
+        return year, [1, 2, 3]
+    if p == "q2":
+        return year, [4, 5, 6]
+    if p == "q3":
+        return year, [7, 8, 9]
+    if p == "q4":
+        return year, [10, 11, 12]
+    if p == "h1":
+        return year, [1, 2, 3, 4, 5, 6]
+    if p == "h2":
+        return year, [7, 8, 9, 10, 11, 12]
+    if p == "year":
+        return year, list(range(1, 13))
+    # fallback → current month
+    today = date.today()
+    return today.year, [today.month]
+
+
+@main_bp.route("/leadership-dashboard/export")
+@login_required
+def export_leadership_excel():
+    """
+    Download KPI history Excel for a selected month / quarter / half-year / year.
+    Query params:
+      period = month:YYYY-MM | q1..q4 | h1 | h2 | year
+      year   = YYYY  (optional; inferred from month:YYYY-MM if present)
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from io import BytesIO
+
+    period = (request.args.get("period") or "month").strip().lower()
+    year_arg = request.args.get("year", type=int)
+
+    if period.startswith("month:"):
+        _, months = _month_range_from_label(period, year_arg or date.today().year)
+        sel_year = int(period.split(":")[1].split("-")[0])
+    else:
+        sel_year = year_arg or date.today().year
+        sel_year, months = _month_range_from_label(period, sel_year)
+
+    kpis = KpiRegister.query.order_by(KpiRegister.kpi_id).all()
+
+    # fetch all results for the year
+    all_year_results = KpiMonthlyResult.query.filter(
+        KpiMonthlyResult.month.like(f"{sel_year}-%")
+    ).all()
+
+    # map (kpi_id, month_num) -> result
+    res_map = {}
+    for r in all_year_results:
+        try:
+            mnum = int(r.month.split("-")[1])
+            res_map[(int(r.kpi_id), mnum)] = r
+        except Exception:
+            pass
+
+    # ---- Build workbook ----
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Leadership Report"
+
+    # Title band
+    period_label_map = {
+        "q1": f"Q1 ({sel_year}: Jan–Mar)",
+        "q2": f"Q2 ({sel_year}: Apr–Jun)",
+        "q3": f"Q3 ({sel_year}: Jul–Sep)",
+        "q4": f"Q4 ({sel_year}: Oct–Dec)",
+        "h1": f"Half-Year 1 ({sel_year}: Jan–Jun)",
+        "h2": f"Half-Year 2 ({sel_year}: Jul–Dec)",
+        "year": f"Yearly Report ({sel_year}: Jan–Dec)",
+    }
+    if period.startswith("month:"):
+        m = months[0]
+        report_title = f"Monthly Report ({sel_year}-{m:02d})"
+    else:
+        report_title = period_label_map.get(period, f"Report ({sel_year})")
+
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=3 + len(months))
+    ws.cell(row=1, column=1, value=f"QA – KPI Dashboard | {report_title}").font = Font(size=16, bold=True, color="FFFFFF")
+    ws.cell(row=1, column=1).fill = PatternFill("solid", fgColor="1F497D")
+
+    # Header row
+    header_row = 2
+    headers = ["KPI ID", "Description", "Threshold"] + [
+        ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m - 1]
+        for m in months
+    ]
+    for col_idx, h in enumerate(headers, start=1):
+        c = ws.cell(row=header_row, column=col_idx, value=h)
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F497D")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+
+    # Data rows
+    row_idx = header_row + 1
+    for k in kpis:
+        ws.cell(row=row_idx, column=1, value=k.kpi_id).font = Font(bold=True)
+        ws.cell(row=row_idx, column=2, value=k.description)
+        ws.cell(row=row_idx, column=3, value=k.threshold)
+
+        for j, mnum in enumerate(months, start=4):
+            r = res_map.get((k.id, mnum))
+            if not r or not (r.result_value or "").strip():
+                cell = ws.cell(row=row_idx, column=j, value="—")
+                cell.alignment = Alignment(horizontal="center")
+                continue
+
+            val_disp = r.result_value
+            try:
+                f = float(str(val_disp).replace('%', '').strip())
+                if f.is_integer():
+                    val_disp = str(int(f))
+            except Exception:
+                pass
+
+            cell = ws.cell(row=row_idx, column=j, value=val_disp)
+            cell.alignment = Alignment(horizontal="center")
+
+            is_below = _is_below_threshold(r.status, r.result_value, k.threshold)
+            if is_below:
+                cell.fill = PatternFill("solid", fgColor="FFB3B3")
+                cell.font = Font(bold=True, color="B71C1C")
+            elif r.status == "Achieved":
+                cell.fill = PatternFill("solid", fgColor="E6F7EA")
+                cell.font = Font(color="166534")
+            # optional: light grey for pending
+            elif r.status in ("Data Pending", "Not Applicable", "Under Review"):
+                cell.fill = PatternFill("solid", fgColor="F1F5F9")
+
+        row_idx += 1
+
+    # Auto column widths
+    for col in ws.columns:
+        max_len = max(len(str(c.value or "")) for c in col)
+        ws.column_dimensions[col[0].column_letter].width = max(12, max_len + 2)
+
+    # Save and send
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    safe_title = report_title.replace(" ", "_").replace("/", "-")
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=f"QA_KPI_{safe_title}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
 
 # =====================================================
 #  DATA VALIDATION PLANNER
