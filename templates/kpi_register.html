@@ -46,8 +46,21 @@
       </div>
     </div>
     <div class="row">
-      <div style="flex: 1; min-width: 300px;"><label>KPI Description</label><input name="description" required placeholder="e.g. Percentage of patients seen within 30 mins"></div>
-      <div><label>Required Threshold</label><input name="threshold" required placeholder="e.g. ≥ 90%"></div>
+      <div style="flex: 1; min-width: 300px;">
+        <label>KPI Description</label>
+        <input name="description" required placeholder="e.g. Percentage of patients seen within 30 mins">
+      </div>
+      <div>
+        <label>Required Threshold</label>
+        <input name="threshold" required placeholder="e.g. ≥ 90%">
+      </div>
+      <div>
+        <label>Data Source</label>
+        <select name="data_source" required>
+          <option value="Manual">Manual</option>
+          <option value="HMS">HMS</option>
+        </select>
+      </div>
       <button type="submit">➕ Register KPI</button>
     </div>
   </form>
@@ -57,7 +70,10 @@
   <h2>📋 Registered KPI Master List</h2>
   <div class="scroll">
     <table>
-      <tr><th>KPI ID</th><th>Type</th><th>Category</th><th>Department</th><th>Description</th><th>Threshold</th><th>Action</th></tr>
+      <tr>
+        <th>KPI ID</th><th>Type</th><th>Category</th><th>Department</th>
+        <th>Description</th><th>Threshold</th><th>Data Source</th><th>Action</th>
+      </tr>
       {% for k in registered %}
       <tr>
         <td><b>{{ k.kpi_id }}</b></td>
@@ -67,8 +83,16 @@
         <td style="white-space:normal;">{{ k.description }}</td>
         <td>{{ k.threshold }}</td>
         <td>
-          <button type="button" onclick="openEditModal({{ k.id }}, '{{ k.kpi_id }}', '{{ k.kpi_type }}', '{{ k.category }}', '{{ k.department }}', '{{ k.description | replace("'", "\\'") }}', '{{ k.threshold }}')" style="background:#3498db; padding:4px 8px; font-size:11px; margin-right:4px;">Edit</button>
-          
+          <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700;
+                       background:{% if k.data_source == 'HMS' %}#8e44ad{% else %}#2980b9{% endif %}; color:#fff;">
+            {{ k.data_source or 'Manual' }}
+          </span>
+        </td>
+        <td>
+          <button type="button"
+                  onclick="openEditModal({{ k.id }}, '{{ k.kpi_id }}', '{{ k.kpi_type }}', '{{ k.category }}', '{{ k.department }}', '{{ k.description | replace("'", "\\'") }}', '{{ k.threshold }}', '{{ k.data_source or 'Manual' }}')"
+                  style="background:#3498db; padding:4px 8px; font-size:11px; margin-right:4px;">Edit</button>
+
           <form method="post" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete KPI {{ k.kpi_id }}?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="delete">
@@ -78,7 +102,7 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="7" class="empty">No KPIs registered yet.</td></tr>
+      <tr><td colspan="8" class="empty">No KPIs registered yet.</td></tr>
       {% endfor %}
     </table>
   </div>
@@ -92,7 +116,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="edit">
       <input type="hidden" name="kpi_db_id" id="edit_db_id">
-      
+
       <div class="row">
         <div style="flex:1;">
           <label>KPI Number</label>
@@ -109,7 +133,7 @@
           </select>
         </div>
       </div>
-      
+
       <div class="row">
         <div style="flex:1;">
           <label>Category</label>
@@ -131,7 +155,17 @@
         <div style="flex:1;"><label>Description</label><input name="description" id="edit_description" required></div>
         <div><label>Threshold</label><input name="threshold" id="edit_threshold" required></div>
       </div>
-      
+
+      <div class="row">
+        <div>
+          <label>Data Source</label>
+          <select name="data_source" id="edit_data_source" required>
+            <option value="Manual">Manual</option>
+            <option value="HMS">HMS</option>
+          </select>
+        </div>
+      </div>
+
       <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:20px;">
         <button type="button" onclick="closeEditModal()" style="background:#7f8c8d;">Cancel</button>
         <button type="submit" style="background:#27ae60;">Save Changes</button>
@@ -194,20 +228,17 @@ function checkEditNewDept() {
   }
 }
 
-function openEditModal(id, kpi_id, type, category, dept, desc, thresh) {
+function openEditModal(id, kpi_id, type, category, dept, desc, thresh, data_source) {
   document.getElementById('edit_db_id').value = id;
-  
   let numOnly = kpi_id.toUpperCase().replace("KPI-", "").replace("KPI", "").trim();
   document.getElementById('edit_kpi_id').value = numOnly;
-  
   document.getElementById('edit_kpi_type').value = type;
   toggleCategory(type, 'edit_category');
   setTimeout(() => { document.getElementById('edit_category').value = category; }, 10);
-  
   document.getElementById('edit_department').value = dept;
   document.getElementById('edit_description').value = desc;
   document.getElementById('edit_threshold').value = thresh;
-  
+  document.getElementById('edit_data_source').value = data_source || 'Manual';
   document.getElementById('editModal').style.display = 'flex';
 }
 

@@ -83,6 +83,7 @@ class KpiLog(db.Model):
 
 class KpiRegister(db.Model):
     __tablename__ = "kpi_register"
+
     id          = db.Column(db.Integer, primary_key=True)
     kpi_id      = db.Column(db.String(50), nullable=False)
     kpi_type    = db.Column(db.String(20), nullable=False)
@@ -90,6 +91,7 @@ class KpiRegister(db.Model):
     department  = db.Column(db.String(120), nullable=False)
     description = db.Column(db.Text, nullable=False)
     threshold   = db.Column(db.String(120), nullable=False)
+    data_source = db.Column(db.String(50), nullable=False, default="Manual")   # ✅ NEW
     created_at  = db.Column(db.DateTime, default=datetime.utcnow)
 
 
