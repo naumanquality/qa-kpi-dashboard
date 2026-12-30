@@ -1029,48 +1029,23 @@ def export_leadership_excel():
 # =====================================================
 #  DATA VALIDATION PLANNER
 # =====================================================
-DEFAULT_VALIDATION_STAFF = [
-    ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
-    ("Mr. Mohammad Syed Baqir", "#3498db", "Blue"),
-    ("Mr. Nauman Khan", "#84cc16", "Lime green"),
-    ("Mr. Haroon Badshah", "#65a30d", "Olive green"),
-    ("Ms. Anisha", "#ec4899", "Pink"),
-]
-
-MONTH_NAMES = ["January","February","March","April","May","June",
-               "July","August","September","October","November","December"]
-
-COLOR_NAMES = {
-    "#27ae60": "Green", "#3498db": "Blue", "#84cc16": "Lime green",
-    "#65a30d": "Olive green", "#ec4899": "Pink", "#f39c12": "Amber",
-    "#8e44ad": "Purple", "#e74c3c": "Red",
-}
-
-
-def _ensure_default_validation_staff():
-    if ValidationStaff.query.count() == 0:
-        for name, color, cname in DEFAULT_VALIDATION_STAFF:
-            db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
-        db.session.commit()
-
-
 @main_bp.route("/data-validation-planner")
 @login_required
 def data_validation_planner():
     _ensure_default_validation_staff()
     today = date.today()
 
-    # Accept both formats:
-    #   1) ?month=2027-01
-    #   2) ?month=1&year=2027   (from the dropdown form)
+    # Accept BOTH:
+    #   ?month=2027-01            (YYYY-MM, e.g. from <input type="month">)
+    #   ?month=1&year=2027        (from separate dropdowns)
     raw_month = (request.args.get("month") or "").strip()
-    raw_year = request.args.get("year")
+    raw_year  = (request.args.get("year") or "").strip()
 
     sel_year = None
     sel_month_num = None
 
     if raw_month and "-" in raw_month:
-        # "YYYY-MM"
+        # YYYY-MM
         try:
             y_str, m_str = raw_month.split("-", 1)
             sel_year = int(y_str)
@@ -1078,23 +1053,24 @@ def data_validation_planner():
         except Exception:
             sel_year = sel_month_num = None
     elif raw_month and raw_month.isdigit():
-        # month number only (1..12) + separate year param
+        # month number only + separate year
         try:
             sel_month_num = int(raw_month)
-            sel_year = int(raw_year) if raw_year else today.year
+            sel_year = int(raw_year) if raw_year.isdigit() else today.year
         except Exception:
             sel_year = sel_month_num = None
 
-    # Fallback → current month
+    # Final fallback to current month/year
     if not sel_year or not sel_month_num or not (1 <= sel_month_num <= 12):
         sel_year = today.year
         sel_month_num = today.month
 
     sel_month = f"{sel_year:04d}-{sel_month_num:02d}"
 
-    # ... rest of the function unchanged ...
+    # --- Build roster / calendar data ---
     staff_rows = ValidationStaff.query.order_by(ValidationStaff.id.asc()).all()
     staff_ids = {s.id for s in staff_rows}
+
     first_day = date(sel_year, sel_month_num, 1)
     last_day_num = _cal.monthrange(sel_year, sel_month_num)[1]
     last_day = date(sel_year, sel_month_num, last_day_num)
@@ -1169,6 +1145,9 @@ def data_validation_planner():
             "missed": s_total - s_past, "pct": min(pct, 100),
         })
 
+    # 🔧 Year dropdown must include next year(s)
+    years_list = sorted(set(range(today.year - 1, today.year + 4)))
+
     return render_template(
         "data_validation_planner.html",
         staff=staff_payload,
@@ -1177,7 +1156,7 @@ def data_validation_planner():
         sel_month_num=sel_month_num,
         sel_month_name=MONTH_NAMES[sel_month_num - 1],
         sel_year=sel_year,
-        years_list=sorted(set(range(today.year - 1, today.year + 3))),
+        years_list=years_list,
         months_list=[(i + 1, m) for i, m in enumerate(MONTH_NAMES)],
         day_assignments_json=day_assignments_json,
         day_staff_area_json=day_staff_area_json,
@@ -1188,7 +1167,6 @@ def data_validation_planner():
         },
         staff_summary=staff_summary,
     )
-
 
 @main_bp.route("/data-validation-planner/assign", methods=["POST"])
 @full_access_required
