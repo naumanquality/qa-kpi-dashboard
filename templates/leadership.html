@@ -26,6 +26,17 @@
   }
   .month-form select option { color: #1d2733; background: #fff; }
 
+  .btn {
+    display:inline-block; color:#fff; text-decoration:none;
+    padding:8px 14px; border-radius:6px; font-weight:700; font-size:12px;
+  }
+  .btn:hover { opacity:.9; }
+  .export-bar {
+    background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
+    padding:12px 16px; margin-bottom:20px; display:flex; flex-wrap:wrap;
+    gap:10px; align-items:center;
+  }
+
   .kpi-grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 15px; margin-bottom: 20px;
@@ -102,18 +113,6 @@
     letter-spacing: 0.3px; border-top: 2px solid #1F497D;
     border-bottom: 1px solid #cbd5e1; padding: 9px 12px;
   }
-
-  /* Download buttons */
-  .btn {
-    display:inline-block; color:#fff; text-decoration:none;
-    padding:8px 14px; border-radius:6px; font-weight:700; font-size:12px;
-  }
-  .btn:hover { opacity:.9; }
-  .export-bar {
-    background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
-    padding:12px 16px; margin-bottom:20px; display:flex; flex-wrap:wrap;
-    gap:10px; align-items:center;
-  }
 </style>
 
 <!-- Header -->
@@ -139,10 +138,8 @@
 <!-- 📥 Download Reports bar -->
 <div class="export-bar">
   <b style="color:#1F497D;">📥 Download Reports:</b>
-
   <a href="{{ url_for('main.export_leadership_excel', period='month:' ~ sel_month) }}"
      class="btn" style="background:#27ae60;">Monthly ({{ sel_label }})</a>
-
   <a href="{{ url_for('main.export_leadership_excel', period='q1', year=sel_month[:4]) }}"
      class="btn" style="background:#2980b9;">Q1 (Jan–Mar)</a>
   <a href="{{ url_for('main.export_leadership_excel', period='q2', year=sel_month[:4]) }}"
@@ -151,12 +148,10 @@
      class="btn" style="background:#2980b9;">Q3 (Jul–Sep)</a>
   <a href="{{ url_for('main.export_leadership_excel', period='q4', year=sel_month[:4]) }}"
      class="btn" style="background:#2980b9;">Q4 (Oct–Dec)</a>
-
   <a href="{{ url_for('main.export_leadership_excel', period='h1', year=sel_month[:4]) }}"
      class="btn" style="background:#8e44ad;">Jan–Jun</a>
   <a href="{{ url_for('main.export_leadership_excel', period='h2', year=sel_month[:4]) }}"
      class="btn" style="background:#8e44ad;">Jul–Dec</a>
-
   <a href="{{ url_for('main.export_leadership_excel', period='year', year=sel_month[:4]) }}"
      class="btn" style="background:#e74c3c;">Yearly (Jan–Dec)</a>
 </div>
@@ -235,7 +230,7 @@
         <td>{{ ex.kpi.threshold }}</td>
         <td><b>{{ ex.res.result_value or 'N/A' }}</b></td>
         <td>
-		<span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% else %}#7f8c8d{% endif %}; color: white;">
+          <span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% elif ex.res.status == 'Above Threshold' %}#f39c12{% else %}#3498db{% endif %}; color: white;">
             {{ ex.res.status }}
           </span>
         </td>
@@ -272,7 +267,7 @@
         <td>{{ r.result_value if r else '—' }}</td>
         <td>
           {% if r %}
-		<span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% else %}#3498db{% endif %}; color: white;">
+            <span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% elif r.status == 'Above Threshold' %}#f39c12{% else %}#7f8c8d{% endif %}; color: white;">
               {{ r.status }}
             </span>
           {% else %}
