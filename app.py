@@ -56,40 +56,36 @@ AREAS = sorted(set(AREA_LIST))
 
 
 # =====================================================
+#  DATA VALIDATION PLANNER CONSTANTS
+# =====================================================
+DEFAULT_VALIDATION_STAFF = [
+    ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
+    ("Mr. Mohammad Syed Baqir", "#3498db", "Blue"),
+    ("Mr. Nauman Khan", "#84cc16", "Lime green"),
+    ("Mr. Haroon Badshah", "#65a30d", "Olive green"),
+    ("Ms. Anisha", "#ec4899", "Pink"),
+]
+
+MONTH_NAMES = ["January","February","March","April","May","June",
+               "July","August","September","October","November","December"]
+
+COLOR_NAMES = {
+    "#27ae60": "Green", "#3498db": "Blue", "#84cc16": "Lime green",
+    "#65a30d": "Olive green", "#ec4899": "Pink", "#f39c12": "Amber",
+    "#8e44ad": "Purple", "#e74c3c": "Red",
+}
+
+
+def _ensure_default_validation_staff():
+    if ValidationStaff.query.count() == 0:
+        for name, color, cname in DEFAULT_VALIDATION_STAFF:
+            db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
+        db.session.commit()
+
+
+# =====================================================
 #  HELPER FUNCTIONS
 # =====================================================
-def auto_status_from_threshold(result_value, thresh_str):
-    """
-    Auto-calculate status from numeric result and threshold.
-    Returns: ('Achieved' | 'Below Threshold' | 'Data Pending')
-    """
-    rv = (str(result_value) if result_value is not None else "").strip()
-    if not rv:
-        return "Data Pending"
-
-    # Try numeric extraction
-    try:
-        num = float(rv.replace('%', '').replace(',', '').strip())
-    except (TypeError, ValueError):
-        return "Data Pending"
-
-    op, tv = _parse_threshold_number(thresh_str)
-    if tv is None:
-        return "Data Pending"
-
-    if op == '>=':
-        ok = num >= tv
-    elif op == '>':
-        ok = num > tv
-    elif op == '<=':
-        ok = num <= tv
-    elif op == '<':
-        ok = num < tv
-    else:
-        ok = num >= tv  # default
-
-    return "Achieved" if ok else "Below Threshold"
-
 def _parse_range(req):
     def _d(x):
         try:
@@ -161,33 +157,37 @@ def status_class(status):
     return mapping.get(status, "status-pending")
 
 
+def auto_status_from_threshold(result_value, thresh_str):
+    """
+    Auto-calculate status from numeric result and threshold.
+    Returns: ('Achieved' | 'Below Threshold' | 'Data Pending')
+    """
+    rv = (str(result_value) if result_value is not None else "").strip()
+    if not rv:
+        return "Data Pending"
+    try:
+        num = float(rv.replace('%', '').replace(',', '').strip())
+    except (TypeError, ValueError):
+        return "Data Pending"
+    op, tv = _parse_threshold_number(thresh_str)
+    if tv is None:
+        return "Data Pending"
+    if op == '>=':
+        ok = num >= tv
+    elif op == '>':
+        ok = num > tv
+    elif op == '<=':
+        ok = num <= tv
+    elif op == '<':
+        ok = num < tv
+    else:
+        ok = num >= tv
+    return "Achieved" if ok else "Below Threshold"
+
+
 # =====================================================
 #  CORE ROUTES
 # =====================================================
-DEFAULT_VALIDATION_STAFF = [
-    ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
-    ("Mr. Mohammad Syed Baqir", "#3498db", "Blue"),
-    ("Mr. Nauman Khan", "#84cc16", "Lime green"),
-    ("Mr. Haroon Badshah", "#65a30d", "Olive green"),
-    ("Ms. Anisha", "#ec4899", "Pink"),
-]
-
-MONTH_NAMES = ["January","February","March","April","May","June",
-               "July","August","September","October","November","December"]
-
-COLOR_NAMES = {
-    "#27ae60": "Green", "#3498db": "Blue", "#84cc16": "Lime green",
-    "#65a30d": "Olive green", "#ec4899": "Pink", "#f39c12": "Amber",
-    "#8e44ad": "Purple", "#e74c3c": "Red",
-}
-
-
-def _ensure_default_validation_staff():
-    if ValidationStaff.query.count() == 0:
-        for name, color, cname in DEFAULT_VALIDATION_STAFF:
-            db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
-        db.session.commit()
-
 @main_bp.route("/")
 @login_required
 def dashboard():
@@ -448,6 +448,7 @@ def kpi_register():
 
             desc = request.form.get("description", "").strip()
             thresh = request.form.get("threshold", "").strip()
+            data_source = request.form.get("data_source", "Manual").strip() or "Manual"
 
             if raw_id and not raw_id.upper().startswith("KPI"):
                 try:
@@ -463,7 +464,8 @@ def kpi_register():
                 try:
                     db.session.add(KpiRegister(
                         kpi_id=k_id, kpi_type=k_type, category=category,
-                        department=dept, description=desc, threshold=thresh
+                        department=dept, description=desc, threshold=thresh,
+                        data_source=data_source
                     ))
                     db.session.commit()
                     flash(f"KPI {k_id} registered.", "success")
@@ -488,6 +490,7 @@ def kpi_register():
                 k.department = request.form.get("department")
                 k.description = request.form.get("description", "").strip()
                 k.threshold = request.form.get("threshold", "").strip()
+                k.data_source = request.form.get("data_source", k.data_source or "Manual").strip() or "Manual"
                 try:
                     db.session.commit()
                     flash("KPI updated.", "success")
@@ -523,7 +526,7 @@ def kpi_register():
 
 
 # =====================================================
-#  KPI TRACKER (month-isolated save/load + int fix)
+#  KPI TRACKER (inherits data_source from KpiRegister)
 # =====================================================
 @main_bp.route("/kpi-tracker", methods=["GET", "POST"])
 @login_required
@@ -559,8 +562,10 @@ def kpi_tracker():
 
         res_val = request.form.get("result_value", "").strip()
         status = request.form.get("status")
-        source = request.form.get("data_source")
         remarks = request.form.get("remarks", "").strip()
+
+        kpi_obj = KpiRegister.query.get(kpi_id)
+        source = (kpi_obj.data_source if kpi_obj and kpi_obj.data_source else "Manual")
 
         try:
             existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
@@ -766,15 +771,16 @@ def export_kpi_register():
     ws = wb.active
     ws.title = "KPI Register"
 
-    headers = ["KPI ID", "Type", "Category", "Department", "Description", "Threshold"]
+    headers = ["KPI ID", "Type", "Category", "Department", "Description", "Threshold", "Data Source"]
     ws.append(headers)
-    for col in range(1, 7):
+    for col in range(1, 8):
         c = ws.cell(row=1, column=col)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F497D")
 
     for k in KpiRegister.query.order_by(KpiRegister.kpi_id).all():
-        ws.append([k.kpi_id, k.kpi_type, k.category, k.department, k.description, k.threshold])
+        ws.append([k.kpi_id, k.kpi_type, k.category, k.department, k.description, k.threshold,
+                   getattr(k, 'data_source', 'Manual') or 'Manual'])
 
     for col in ws.columns:
         ws.column_dimensions[col[0].column_letter].width = max(len(str(c.value or '')) for c in col) + 3
@@ -821,8 +827,10 @@ def export_kpi_tracker():
         r = results.get(k.id)
         ws.append([
             k.kpi_id, k.department, k.description, k.threshold,
-            r.result_value if r else "", r.status if r else "Data Pending",
-            r.data_source if r else "", r.remarks if r else ""
+            r.result_value if r else "",
+            r.status if r else "Data Pending",
+            (getattr(k, 'data_source', 'Manual') or 'Manual'),
+            r.remarks if r else ""
         ])
 
     for col in ws.columns:
@@ -874,12 +882,6 @@ def export_submission_logs():
 # =====================================================
 #  LEADERSHIP DASHBOARD EXPORT (month / quarter / year)
 # =====================================================
-MONTH_NUM_MAP = {m: i + 1 for i, m in enumerate(
-    ["January","February","March","April","May","June",
-     "July","August","September","October","November","December"]
-)}
-
-
 def _month_range_from_label(period: str, year: int):
     p = period.lower()
     if p.startswith("month:"):
@@ -957,13 +959,11 @@ def export_leadership_excel():
         ws = wb.active
         ws.title = "Leadership Report"
 
-        # Title band
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=3 + len(months))
         title_cell = ws.cell(row=1, column=1, value=f"QA – KPI Dashboard | {report_title}")
         title_cell.font = Font(size=16, bold=True, color="FFFFFF")
         title_cell.fill = PatternFill("solid", fgColor="1F497D")
 
-        # Header row
         header_row = 2
         month_names_short = ["Jan","Feb","Mar","Apr","May","Jun",
                              "Jul","Aug","Sep","Oct","Nov","Dec"]
@@ -976,7 +976,6 @@ def export_leadership_excel():
             c.fill = PatternFill("solid", fgColor="1F497D")
             c.alignment = Alignment(horizontal="center", vertical="center")
 
-        # Data rows
         row_idx = header_row + 1
         for k in kpis:
             ws.cell(row=row_idx, column=1, value=k.kpi_id or "").font = Font(bold=True)
@@ -1017,7 +1016,6 @@ def export_leadership_excel():
 
             row_idx += 1
 
-        # Safe column widths (handles MergedCell safely)
         for col_idx in range(1, ws.max_column + 1):
             max_len = 0
             for row_idx2 in range(1, ws.max_row + 1):
@@ -1059,9 +1057,6 @@ def data_validation_planner():
     _ensure_default_validation_staff()
     today = date.today()
 
-    # Accept BOTH:
-    #   ?month=2027-01            (YYYY-MM, e.g. from <input type="month">)
-    #   ?month=1&year=2027        (from separate dropdowns)
     raw_month = (request.args.get("month") or "").strip()
     raw_year  = (request.args.get("year") or "").strip()
 
@@ -1069,7 +1064,6 @@ def data_validation_planner():
     sel_month_num = None
 
     if raw_month and "-" in raw_month:
-        # YYYY-MM
         try:
             y_str, m_str = raw_month.split("-", 1)
             sel_year = int(y_str)
@@ -1077,21 +1071,18 @@ def data_validation_planner():
         except Exception:
             sel_year = sel_month_num = None
     elif raw_month and raw_month.isdigit():
-        # month number only + separate year
         try:
             sel_month_num = int(raw_month)
             sel_year = int(raw_year) if raw_year.isdigit() else today.year
         except Exception:
             sel_year = sel_month_num = None
 
-    # Final fallback to current month/year
     if not sel_year or not sel_month_num or not (1 <= sel_month_num <= 12):
         sel_year = today.year
         sel_month_num = today.month
 
     sel_month = f"{sel_year:04d}-{sel_month_num:02d}"
 
-    # --- Build roster / calendar data ---
     staff_rows = ValidationStaff.query.order_by(ValidationStaff.id.asc()).all()
     staff_ids = {s.id for s in staff_rows}
 
@@ -1169,7 +1160,6 @@ def data_validation_planner():
             "missed": s_total - s_past, "pct": min(pct, 100),
         })
 
-    # 🔧 Year dropdown must include next year(s)
     years_list = sorted(set(range(today.year - 1, today.year + 4)))
 
     return render_template(
@@ -1191,6 +1181,7 @@ def data_validation_planner():
         },
         staff_summary=staff_summary,
     )
+
 
 @main_bp.route("/data-validation-planner/assign", methods=["POST"])
 @full_access_required
@@ -1453,7 +1444,7 @@ def _seed_admin():
     db.session.commit()
 
 
-# 🔧 VERCEL ENTRYPOINT — top-level `app` object is REQUIRED for Vercel's Flask detection
+# 🔧 VERCEL ENTRYPOINT
 app = create_app()
 
 if __name__ == "__main__":
