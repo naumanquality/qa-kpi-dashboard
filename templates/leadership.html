@@ -235,7 +235,7 @@
         <td>{{ ex.kpi.threshold }}</td>
         <td><b>{{ ex.res.result_value or 'N/A' }}</b></td>
         <td>
-          <span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% elif ex.res.status == 'Above Threshold' %}#f39c12{% else %}#3498db{% endif %}; color: white;">
+		<span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% else %}#7f8c8d{% endif %}; color: white;">
             {{ ex.res.status }}
           </span>
         </td>
@@ -272,7 +272,7 @@
         <td>{{ r.result_value if r else '—' }}</td>
         <td>
           {% if r %}
-            <span class="pill" style="background: {% if r.status == 'Achieved' %}#27ae60{% elif r.status == 'Below Threshold' %}#e74c3c{% elif r.status == 'Above Threshold' %}#f39c12{% else %}#7f8c8d{% endif %}; color: white;">
+		<span class="pill" style="background: {% if ex.res.status == 'Below Threshold' %}#e74c3c{% else %}#3498db{% endif %}; color: white;">
               {{ r.status }}
             </span>
           {% else %}

@@ -51,7 +51,7 @@
     border-color: #1f618d !important;
   }
 
-  /* Make the dropdown options readable */
+  /* Make dropdown options readable */
   select.status-select option {
     background: #ffffff !important;
     color: #1e293b !important;
@@ -137,14 +137,14 @@
 </section>
 
 <script>
-  const STATUS_CLASS_MAP = {
-    "Achieved": "status-achieved",
-    "Below Threshold": "status-below",
-    "Above Threshold": "status-above",
-    "Data Pending": "status-pending",
-    "Not Applicable": "status-na",
-    "Under Review": "status-review"
-  };
+const STATUS_CLASS_MAP = {
+  "Achieved": "status-achieved",
+  "Below Threshold": "status-below",
+  "Above Threshold": "status-above",
+  "Data Pending": "status-pending",
+  "Not Applicable": "status-na",
+  "Under Review": "status-review"
+};
 
   function updateStatusColor(selectEl) {
     Object.values(STATUS_CLASS_MAP).forEach(cls => selectEl.classList.remove(cls));
