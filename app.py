@@ -642,16 +642,16 @@ def leadership_dashboard():
 
     completeness = round(((total_kpis - pending) / total_kpis * 100), 1) if total_kpis > 0 else 0
 
-status_data = {
-    'labels': ['Achieved', 'Below Threshold',
-               'Pending / Incomplete', 'Under Review'],
-    'data': [
-        achieved, below, pending,
-        sum(1 for k in kpis if results_this_month.get(k.id)
-            and results_this_month.get(k.id).status == 'Under Review')
-    ],
-    'colors': ['#27ae60', '#e74c3c', '#7f8c8d', '#3498db'],
-}
+    status_data = {
+        'labels': ['Achieved', 'Below Threshold', 'Above Threshold',
+                   'Pending / Incomplete', 'Under Review'],
+        'data': [
+            achieved, below, above, pending,
+            sum(1 for k in kpis if results_this_month.get(k.id)
+                and results_this_month.get(k.id).status == 'Under Review')
+        ],
+        'colors': ['#27ae60', '#e74c3c', '#f39c12', '#7f8c8d', '#3498db'],
+    }
 
     clinical_achieved = sum(
         1 for k in kpis
@@ -1429,6 +1429,7 @@ def _seed_admin():
     db.session.commit()
 
 
+# 🔧 VERCEL ENTRYPOINT — top-level `app` object is REQUIRED for Vercel's Flask detection
 app = create_app()
 
 if __name__ == "__main__":
