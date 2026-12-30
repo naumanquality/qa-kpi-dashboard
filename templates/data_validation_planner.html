@@ -97,7 +97,8 @@
     {% endfor %}
   </div>
 
-  <form method="get" class="dv-controls">
+  <!-- Month / Year selector -->
+  <form method="get" class="dv-controls" id="plannerForm">
     <div>
       <label>Month</label>
       <select name="month" onchange="this.form.submit()">
@@ -177,7 +178,7 @@
   </div>
 </section>
 
-<!-- Day Assignment Popup -->
+<!-- Day Assignment Popup (per-staff area) -->
 <div id="dayModal" class="assign-popover">
   <div class="assign-box">
     <h4 id="dayModalTitle">Assign Staff &amp; Department</h4>
@@ -248,7 +249,6 @@
 </div>
 
 <script>
-  // Per-staff area map: { "YYYY-MM-DD": { "staff_id": "Area Name" } }
   const dayStaffArea = {{ day_staff_area_json | tojson | safe }};
 
   function toggleArea(sid) {
@@ -262,14 +262,12 @@
     document.getElementById('assign_date_input').value = isoDate;
     document.getElementById('dayModalTitle').innerText = 'Assign Staff & Department – ' + label;
 
-    // Reset UI
     document.querySelectorAll('#dayModal input[name="staff_ids"]').forEach(c => c.checked = false);
     document.querySelectorAll('#dayModal .assign-area-sel').forEach(s => {
       s.value = '';
       s.disabled = true;
     });
 
-    // Populate saved per-staff areas
     const saved = dayStaffArea[isoDate] || {};
     Object.keys(saved).forEach(sid => {
       const chk = document.getElementById('chk-staff-' + sid);

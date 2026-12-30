@@ -58,6 +58,38 @@ AREAS = sorted(set(AREA_LIST))
 # =====================================================
 #  HELPER FUNCTIONS
 # =====================================================
+def auto_status_from_threshold(result_value, thresh_str):
+    """
+    Auto-calculate status from numeric result and threshold.
+    Returns: ('Achieved' | 'Below Threshold' | 'Data Pending')
+    """
+    rv = (str(result_value) if result_value is not None else "").strip()
+    if not rv:
+        return "Data Pending"
+
+    # Try numeric extraction
+    try:
+        num = float(rv.replace('%', '').replace(',', '').strip())
+    except (TypeError, ValueError):
+        return "Data Pending"
+
+    op, tv = _parse_threshold_number(thresh_str)
+    if tv is None:
+        return "Data Pending"
+
+    if op == '>=':
+        ok = num >= tv
+    elif op == '>':
+        ok = num > tv
+    elif op == '<=':
+        ok = num <= tv
+    elif op == '<':
+        ok = num < tv
+    else:
+        ok = num >= tv  # default
+
+    return "Achieved" if ok else "Below Threshold"
+
 def _parse_range(req):
     def _d(x):
         try:
@@ -610,16 +642,16 @@ def leadership_dashboard():
 
     completeness = round(((total_kpis - pending) / total_kpis * 100), 1) if total_kpis > 0 else 0
 
-    status_data = {
-        'labels': ['Achieved', 'Below Threshold', 'Above Threshold',
-                   'Pending / Incomplete', 'Under Review'],
-        'data': [
-            achieved, below, above, pending,
-            sum(1 for k in kpis if results_this_month.get(k.id)
-                and results_this_month.get(k.id).status == 'Under Review')
-        ],
-        'colors': ['#27ae60', '#e74c3c', '#f39c12', '#7f8c8d', '#3498db'],
-    }
+status_data = {
+    'labels': ['Achieved', 'Below Threshold',
+               'Pending / Incomplete', 'Under Review'],
+    'data': [
+        achieved, below, pending,
+        sum(1 for k in kpis if results_this_month.get(k.id)
+            and results_this_month.get(k.id).status == 'Under Review')
+    ],
+    'colors': ['#27ae60', '#e74c3c', '#7f8c8d', '#3498db'],
+}
 
     clinical_achieved = sum(
         1 for k in kpis
@@ -1027,14 +1059,40 @@ def _ensure_default_validation_staff():
 def data_validation_planner():
     _ensure_default_validation_staff()
     today = date.today()
-    sel_month = request.args.get("month") or today.strftime("%Y-%m")
-    try:
-        y_str, m_str = sel_month.split("-")
-        sel_year, sel_month_num = int(y_str), int(m_str)
-    except Exception:
-        sel_year, sel_month_num = today.year, today.month
-        sel_month = f"{sel_year:04d}-{sel_month_num:02d}"
 
+    # Accept both formats:
+    #   1) ?month=2027-01
+    #   2) ?month=1&year=2027   (from the dropdown form)
+    raw_month = (request.args.get("month") or "").strip()
+    raw_year = request.args.get("year")
+
+    sel_year = None
+    sel_month_num = None
+
+    if raw_month and "-" in raw_month:
+        # "YYYY-MM"
+        try:
+            y_str, m_str = raw_month.split("-", 1)
+            sel_year = int(y_str)
+            sel_month_num = int(m_str)
+        except Exception:
+            sel_year = sel_month_num = None
+    elif raw_month and raw_month.isdigit():
+        # month number only (1..12) + separate year param
+        try:
+            sel_month_num = int(raw_month)
+            sel_year = int(raw_year) if raw_year else today.year
+        except Exception:
+            sel_year = sel_month_num = None
+
+    # Fallback → current month
+    if not sel_year or not sel_month_num or not (1 <= sel_month_num <= 12):
+        sel_year = today.year
+        sel_month_num = today.month
+
+    sel_month = f"{sel_year:04d}-{sel_month_num:02d}"
+
+    # ... rest of the function unchanged ...
     staff_rows = ValidationStaff.query.order_by(ValidationStaff.id.asc()).all()
     staff_ids = {s.id for s in staff_rows}
     first_day = date(sel_year, sel_month_num, 1)
