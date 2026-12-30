@@ -561,11 +561,14 @@ def kpi_tracker():
             return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
         res_val = request.form.get("result_value", "").strip()
-        status = request.form.get("status")
-        remarks = request.form.get("remarks", "").strip()
 
-        kpi_obj = KpiRegister.query.get(kpi_id)
-        source = (kpi_obj.data_source if kpi_obj and kpi_obj.data_source else "Manual")
+        # ✅ Enforce numeric-only result (server-side)
+        if res_val:
+            # Allow only digits and a single decimal point
+            if not re.fullmatch(r"\d+(\.\d+)?", res_val):
+                # If the user submitted letters / % / spaces / etc., reject it
+                flash(f"Invalid result '{res_val}' — only numbers allowed (0-9 and one decimal point).", "error")
+                return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
         try:
             existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()

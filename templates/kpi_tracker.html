@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-  /* Status dropdown coloring */
   select.status-select {
     min-width: 140px;
     padding: 6px 8px;
@@ -13,50 +12,36 @@
     outline: none;
     transition: background .15s, color .15s;
   }
+  select.status-achieved { background-color:#27ae60 !important; color:#fff !important; border-color:#1e8449 !important; }
+  select.status-below    { background-color:#e74c3c !important; color:#fff !important; border-color:#b03a2e !important; }
+  select.status-above    { background-color:#f39c12 !important; color:#fff !important; border-color:#d68910 !important; }
+  select.status-pending  { background-color:#7f8c8d !important; color:#fff !important; border-color:#5d6d7e !important; }
+  select.status-na       { background-color:#95a5a6 !important; color:#fff !important; border-color:#7f8c8d !important; }
+  select.status-review   { background-color:#2980b9 !important; color:#fff !important; border-color:#1f618d !important; }
+  select.status-select option { background:#fff !important; color:#1e293b !important; font-weight:600; }
 
-  /* Achieved → Green */
-  select.status-achieved {
-    background-color: #27ae60 !important;
-    color: #ffffff !important;
-    border-color: #1e8449 !important;
-  }
-  /* Below Threshold → Red */
-  select.status-below {
-    background-color: #e74c3c !important;
-    color: #ffffff !important;
-    border-color: #b03a2e !important;
-  }
-  /* Above Threshold → Amber */
-  select.status-above {
-    background-color: #f39c12 !important;
-    color: #ffffff !important;
-    border-color: #d68910 !important;
-  }
-  /* Data Pending → Grey */
-  select.status-pending {
-    background-color: #7f8c8d !important;
-    color: #ffffff !important;
-    border-color: #5d6d7e !important;
-  }
-  /* Not Applicable → Light Slate */
-  select.status-na {
-    background-color: #95a5a6 !important;
-    color: #ffffff !important;
-    border-color: #7f8c8d !important;
-  }
-  /* Under Review → Blue */
-  select.status-review {
-    background-color: #2980b9 !important;
-    color: #ffffff !important;
-    border-color: #1f618d !important;
-  }
-
-  /* Make dropdown options readable */
-  select.status-select option {
-    background: #ffffff !important;
-    color: #1e293b !important;
+  /* Numeric result field */
+  input.result-input {
+    min-width: 100px; width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 13px;
     font-weight: 600;
   }
+  input.result-input:focus { outline: none; border-color: #2980b9; box-shadow: 0 0 0 2px #cfe3f5; }
+  input.result-input.invalid {
+    border-color: #e74c3c;
+    background: #fff5f5;
+  }
+  .num-warning {
+    font-size: 10.5px;
+    color: #b71c1c;
+    margin-top: 3px;
+    display: none;
+    font-weight: 600;
+  }
+  .num-warning.show { display: block; }
 </style>
 
 <section class="panel">
@@ -90,7 +75,7 @@
     <table>
       <tr>
         <th>KPI ID</th><th>Department</th><th>Description</th><th>Threshold</th>
-        <th style="min-width: 200px;">Result Achieved</th><th>Status</th><th>Data Source</th><th>Action</th>
+        <th style="min-width: 220px;">Result Achieved</th><th>Status</th><th>Data Source</th><th>Action</th>
       </tr>
       {% for k in kpis %}
       {% set r = results.get(k.id) %}
@@ -108,7 +93,16 @@
           <input type="hidden" name="department" value="{{ sel_dept }}">
 
           <td>
-            <input name="result_value" value="{{ r.result_value if r else '' }}" placeholder="Enter result..." style="min-width:100px; width:100%;">
+            <input name="result_value"
+                   value="{{ r.result_value if r else '' }}"
+                   placeholder="e.g. 96"
+                   inputmode="decimal"
+                   autocomplete="off"
+                   class="result-input"
+                   oninput="sanitizeResult(this)">
+            <div class="num-warning" id="warn-{{ k.id }}">
+              ⚠ Only numbers allowed (0–9 and decimal point). Letters or % were removed.
+            </div>
           </td>
           <td>
             <select name="status" required
@@ -121,10 +115,11 @@
             </select>
           </td>
           <td>
-            <select name="data_source" required>
-              <option value="Manual" {% if r and r.data_source == 'Manual' %}selected{% endif %}>Manual</option>
-              <option value="HMS" {% if r and r.data_source == 'HMS' %}selected{% endif %}>HMS</option>
-            </select>
+            <span style="padding:3px 9px; border-radius:10px; font-size:11px; font-weight:700;
+                         background:{% if k.data_source == 'HMS' %}#8e44ad{% else %}#2980b9{% endif %}; color:#fff;"
+                  title="Set in KPI Register (permanent)">
+              {{ k.data_source or 'Manual' }}
+            </span>
           </td>
           <td><button type="submit" style="padding:6px 10px; font-size:12px;">Save</button></td>
         </form>
@@ -146,17 +141,51 @@ const STATUS_CLASS_MAP = {
   "Under Review": "status-review"
 };
 
-  function updateStatusColor(selectEl) {
-    Object.values(STATUS_CLASS_MAP).forEach(cls => selectEl.classList.remove(cls));
-    const cls = STATUS_CLASS_MAP[selectEl.value] || "status-pending";
-    selectEl.classList.add(cls);
-  }
+function updateStatusColor(selectEl) {
+  Object.values(STATUS_CLASS_MAP).forEach(cls => selectEl.classList.remove(cls));
+  const cls = STATUS_CLASS_MAP[selectEl.value] || "status-pending";
+  selectEl.classList.add(cls);
+}
 
-  // Initialize all selects on page load
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('select.status-select').forEach(sel => {
-      updateStatusColor(sel);
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('select.status-select').forEach(sel => updateStatusColor(sel));
+  // Auto-dismiss any warning when the user starts typing
+  document.querySelectorAll('input.result-input').forEach(inp => {
+    inp.addEventListener('focus', () => {
+      const w = document.getElementById('warn-' + inp.closest('tr').querySelector('input[name="kpi_id"]').value);
+      if (w) w.classList.remove('show');
     });
   });
+});
+
+/**
+ * Strip everything except digits and a single decimal point.
+ * If the user types anything else (letters, %, commas, spaces, etc.),
+ * the invalid character is removed and a short warning is shown.
+ */
+function sanitizeResult(input) {
+  const original = input.value;
+  // Keep digits + one decimal point
+  let cleaned = original.replace(/[^0-9.]/g, '');
+
+  // Only one decimal point allowed
+  const parts = cleaned.split('.');
+  if (parts.length > 2) {
+    cleaned = parts[0] + '.' + parts.slice(1).join('');
+  }
+
+  input.value = cleaned;
+
+  const kpiIdEl = input.closest('tr').querySelector('input[name="kpi_id"]');
+  const warn = kpiIdEl ? document.getElementById('warn-' + kpiIdEl.value) : null;
+
+  if (cleaned !== original) {
+    input.classList.add('invalid');
+    if (warn) warn.classList.add('show');
+  } else {
+    input.classList.remove('invalid');
+    if (warn) warn.classList.remove('show');
+  }
+}
 </script>
 {% endblock %}
