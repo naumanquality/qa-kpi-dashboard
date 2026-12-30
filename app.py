@@ -714,6 +714,7 @@ def leadership_dashboard():
         sel_label = sel_month
 
     # ===== HEATMAP ROWS =====
+    # ===== HEATMAP ROWS (uniform % display, threshold-aware red/green) =====
     grouped = {}
     for k in sorted(kpis, key=lambda x: (x.category or "", x.kpi_id or "")):
         cat = k.category or "Uncategorised"
@@ -722,22 +723,36 @@ def leadership_dashboard():
         month_cells = []
         for mnum in range(1, 13):
             r = year_map.get((k.id, mnum))
-            if not r or not r.result_value:
-                month_cells.append({"display": "—", "is_below": False, "is_good": False})
+            if not r or not (r.result_value or "").strip():
+                month_cells.append({
+                    "display": "—", "is_below": False, "is_good": False
+                })
                 continue
 
-            rv = r.result_value
-            is_below = _is_below_threshold(r.status, rv, k.threshold)
+            raw_val = str(r.result_value).strip()
+            is_below = _is_below_threshold(r.status or "", raw_val, k.threshold or "")
             is_good = (r.status == 'Achieved') or (
                 not is_below and r.status not in ('Data Pending', 'Not Applicable')
             )
 
+            # Normalize to clean percentage display
+            cleaned = raw_val.replace('%', '').replace(',', '').strip()
             try:
-                disp = str(int(float(rv))) if float(rv).is_integer() else rv
-            except Exception:
-                disp = rv
+                num = float(cleaned)
+                # integer if whole number, else 1 decimal
+                if num.is_integer():
+                    disp = f"{int(num)}%"
+                else:
+                    disp = f"{num:.1f}%"
+            except (TypeError, ValueError):
+                # Not numeric (e.g. "N/A", "OK") → show raw
+                disp = raw_val
 
-            month_cells.append({"display": disp, "is_below": is_below, "is_good": is_good})
+            month_cells.append({
+                "display": disp,
+                "is_below": is_below,
+                "is_good": is_good,
+            })
 
         grouped[cat].append({
             "kpi_id": k.kpi_id,
@@ -992,13 +1007,15 @@ def export_leadership_excel():
                     cell.alignment = Alignment(horizontal="center")
                     continue
 
-                val_disp = r.result_value
-                try:
-                    f = float(str(val_disp).replace('%', '').strip())
-                    if f.is_integer():
-                        val_disp = str(int(f))
-                except Exception:
-                    pass
+   val_disp = r.result_value
+try:
+    f = float(str(val_disp).replace('%', '').replace(',', '').strip())
+    if f.is_integer():
+        val_disp = f"{int(f)}%"
+    else:
+        val_disp = f"{f:.1f}%"
+except Exception:
+    pass
 
                 cell = ws.cell(row=row_idx, column=j, value=val_disp)
                 cell.alignment = Alignment(horizontal="center")
