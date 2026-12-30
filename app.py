@@ -164,6 +164,30 @@ def status_class(status):
 # =====================================================
 #  CORE ROUTES
 # =====================================================
+DEFAULT_VALIDATION_STAFF = [
+    ("Dr. Haseeb Ullah Awan", "#27ae60", "Green"),
+    ("Mr. Mohammad Syed Baqir", "#3498db", "Blue"),
+    ("Mr. Nauman Khan", "#84cc16", "Lime green"),
+    ("Mr. Haroon Badshah", "#65a30d", "Olive green"),
+    ("Ms. Anisha", "#ec4899", "Pink"),
+]
+
+MONTH_NAMES = ["January","February","March","April","May","June",
+               "July","August","September","October","November","December"]
+
+COLOR_NAMES = {
+    "#27ae60": "Green", "#3498db": "Blue", "#84cc16": "Lime green",
+    "#65a30d": "Olive green", "#ec4899": "Pink", "#f39c12": "Amber",
+    "#8e44ad": "Purple", "#e74c3c": "Red",
+}
+
+
+def _ensure_default_validation_staff():
+    if ValidationStaff.query.count() == 0:
+        for name, color, cname in DEFAULT_VALIDATION_STAFF:
+            db.session.add(ValidationStaff(name=name, color=color, color_name=cname))
+        db.session.commit()
+
 @main_bp.route("/")
 @login_required
 def dashboard():
