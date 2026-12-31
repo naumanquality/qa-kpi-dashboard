@@ -3,6 +3,7 @@
 <section class="panel">
   <h2>🏥 Manage Departments</h2>
 
+  <!-- Add new department -->
   <form method="post" class="filters">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="add">
@@ -13,23 +14,90 @@
 
   <div class="scroll">
     <table>
-      <tr><th>#</th><th>Department</th><th>Focal Person</th><th>Action</th></tr>
+      <tr>
+        <th>#</th>
+        <th>Department</th>
+        <th>Focal Person</th>
+        <th>Action</th>
+      </tr>
       {% for r in rows %}
       <tr>
         <td>{{ loop.index }}</td>
         <td>{{ r.name }}</td>
         <td>{{ r.officer }}</td>
         <td>
-          <form method="post" style="display:inline" onsubmit="return confirm('Remove {{ r.name }}?')">
+          <!-- Update button opens modal -->
+          <button type="button"
+                  onclick="openUpdateModal('{{ r.name | replace("'", "\\'") }}', '{{ r.officer | replace("'", "\\'") }}')"
+                  style="background:#3498db; padding:4px 8px; font-size:11px; margin-right:4px;">
+            ✏️ Update
+          </button>
+
+          <!-- Delete button -->
+          <form method="post" style="display:inline"
+                onsubmit="return confirm('Remove {{ r.name }}?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="delete">
             <input type="hidden" name="name" value="{{ r.name }}">
-            <button class="danger" type="submit">Delete</button>
+            <button class="danger" type="submit" style="padding:4px 8px; font-size:11px;">Delete</button>
           </form>
         </td>
       </tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">No departments found.</td></tr>
       {% endfor %}
     </table>
   </div>
 </section>
+
+<!-- UPDATE MODAL -->
+<div id="updateModal"
+     style="display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+            background:rgba(0,0,0,0.5); z-index:9999; justify-content:center; align-items:center;">
+  <div style="background:white; padding:25px; border-radius:12px; width:90%; max-width:420px;">
+    <h3 style="margin-top:0; color:var(--navy);">✏️ Update Focal Person</h3>
+    <form method="post" id="updateForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="update">
+      <input type="hidden" name="name" id="update_name">
+
+      <div style="margin-bottom:10px;">
+        <label style="font-weight:600; font-size:12px; color:#475569;">Department</label>
+        <input id="update_dept_display" type="text" disabled
+               style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px;
+                      margin-top:4px; background:#f8fafc; color:#64748b;">
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="font-weight:600; font-size:12px; color:#475569;">New Focal Person</label>
+        <input name="officer" id="update_officer" required
+               placeholder="e.g. Maj Asad"
+               style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; margin-top:4px;">
+      </div>
+
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" onclick="closeUpdateModal()"
+                style="background:#7f8c8d;">Cancel</button>
+        <button type="submit" style="background:#27ae60;">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function openUpdateModal(deptName, currentOfficer) {
+    document.getElementById('update_name').value = deptName;
+    document.getElementById('update_dept_display').value = deptName;
+    document.getElementById('update_officer').value = currentOfficer || '';
+    document.getElementById('updateModal').style.display = 'flex';
+  }
+
+  function closeUpdateModal() {
+    document.getElementById('updateModal').style.display = 'none';
+  }
+
+  window.addEventListener('click', function (e) {
+    if (e.target.id === 'updateModal') closeUpdateModal();
+  });
+</script>
 {% endblock %}

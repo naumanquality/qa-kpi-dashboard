@@ -361,6 +361,7 @@ def departments():
     if request.method == "POST":
         action = request.form.get("action")
 
+        # ---------- ADD ----------
         if action == "add":
             name = request.form.get("name", "").strip()
             officer = request.form.get("officer", "").strip()
@@ -381,6 +382,29 @@ def departments():
                     flash(f"Could not save department: {e}", "error")
             return redirect(url_for("main.departments"))
 
+        # ---------- UPDATE (new) ----------
+        elif action == "update":
+            name = request.form.get("name", "").strip()
+            officer = request.form.get("officer", "").strip()
+            if not (name and officer):
+                flash("Department name and new focal person are required.", "error")
+            else:
+                try:
+                    dept = Department.query.filter(func.lower(Department.name) == name.lower()).first()
+                    if dept:
+                        dept.officer = officer
+                        dept.status = "ACTIVE"
+                    else:
+                        # Department was only in the hardcoded roster → create DB row
+                        db.session.add(Department(name=name, officer=officer, status="ACTIVE"))
+                    db.session.commit()
+                    flash(f"Focal person for '{name}' updated to {officer}.", "success")
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f"Could not update department: {e}", "error")
+            return redirect(url_for("main.departments"))
+
+        # ---------- DELETE ----------
         elif action == "delete":
             name = request.form.get("name", "").strip()
             try:
