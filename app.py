@@ -18,7 +18,7 @@ from config import Config
 from models import (
     db, User, Department, KpiLog, KpiRegister, KpiMonthlyResult,
     ValidationStaff, ValidationAssignment,
-    DepartmentOfficerHistory,
+    DepartmentOfficerHistory,          # ✅ must be here
     ROLE_DIRECTOR_QA, ROLE_AD_QA, ROLE_AD_QC, ROLE_DATA_ANALYST, ROLE_FOCAL_PERSON,
 )
 import models  # Force import so db.create_all() sees ALL models
@@ -209,6 +209,7 @@ def upload():
         if not (dept and officer and date_str and time_str):
             flash("All fields are required.", "error")
             return redirect(url_for("main.upload"))
+      
 
         try:
             d = datetime.strptime(date_str, "%Y-%m-%d").date()
@@ -661,9 +662,15 @@ def kpi_tracker():
         if res_val:
             # Allow only digits and a single decimal point
             if not re.fullmatch(r"\d+(\.\d+)?", res_val):
-                # If the user submitted letters / % / spaces / etc., reject it
                 flash(f"Invalid result '{res_val}' — only numbers allowed (0-9 and one decimal point).", "error")
                 return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
+
+        # ✅ Read status / remarks from the form, inherit source from the KPI itself
+        status = request.form.get("status")
+        remarks = request.form.get("remarks", "").strip()
+
+        kpi_obj = KpiRegister.query.get(kpi_id)
+        source = (kpi_obj.data_source if kpi_obj and kpi_obj.data_source else "Manual")
 
         try:
             existing = KpiMonthlyResult.query.filter_by(kpi_id=kpi_id, month=sel_month).first()
@@ -689,6 +696,7 @@ def kpi_tracker():
 
         return redirect(url_for("main.kpi_tracker", month=sel_month, department=sel_dept))
 
+    # ---------- GET ----------
     query = KpiRegister.query
     if current_user.role == ROLE_FOCAL_PERSON and current_user.department:
         query = query.filter(KpiRegister.department == current_user.department)
@@ -704,7 +712,6 @@ def kpi_tracker():
         kpis=kpis, results=results,
         sel_month=sel_month, sel_dept=sel_dept, depts=depts
     )
-
 
 # =====================================================
 #  LEADERSHIP DASHBOARD (with heatmap)
@@ -808,7 +815,6 @@ def leadership_dashboard():
     except ValueError:
         sel_label = sel_month
 
-    # ===== HEATMAP ROWS =====
     # ===== HEATMAP ROWS (uniform % display, threshold-aware red/green) =====
     grouped = {}
     for k in sorted(kpis, key=lambda x: (x.category or "", x.kpi_id or "")):
@@ -1102,15 +1108,15 @@ def export_leadership_excel():
                     cell.alignment = Alignment(horizontal="center")
                     continue
 
-   val_disp = r.result_value
-try:
-    f = float(str(val_disp).replace('%', '').replace(',', '').strip())
-    if f.is_integer():
-        val_disp = f"{int(f)}%"
-    else:
-        val_disp = f"{f:.1f}%"
-except Exception:
-    pass
+                val_disp = r.result_value
+                try:
+                    f = float(str(val_disp).replace('%', '').replace(',', '').strip())
+                    if f.is_integer():
+                        val_disp = f"{int(f)}%"
+                    else:
+                        val_disp = f"{f:.1f}%"
+                except Exception:
+                    pass
 
                 cell = ws.cell(row=row_idx, column=j, value=val_disp)
                 cell.alignment = Alignment(horizontal="center")
