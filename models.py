@@ -1,3 +1,4 @@
+from datetime import datetime, date
 from datetime import datetime
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
@@ -128,3 +129,15 @@ class ValidationAssignment(db.Model):
     created_at  = db.Column(db.DateTime, default=datetime.utcnow)
 
     staff = db.relationship("ValidationStaff", backref="assignments")
+
+class DepartmentOfficerHistory(db.Model):
+    __tablename__ = "dept_officer_history"
+
+    id             = db.Column(db.Integer, primary_key=True)
+    department     = db.Column(db.String(120), nullable=False, index=True)
+    officer        = db.Column(db.String(120), nullable=False)
+    effective_from = db.Column(db.Date, nullable=False, default=date.today)
+    effective_month = db.Column(db.String(7), nullable=False)   # "MM-YYYY"
+    changed_by     = db.Column(db.String(80), nullable=True)
+    note           = db.Column(db.String(255), nullable=True)
+    created_at     = db.Column(db.DateTime, default=datetime.utcnow)

@@ -18,6 +18,7 @@ from config import Config
 from models import (
     db, User, Department, KpiLog, KpiRegister, KpiMonthlyResult,
     ValidationStaff, ValidationAssignment,
+    DepartmentOfficerHistory,
     ROLE_DIRECTOR_QA, ROLE_AD_QA, ROLE_AD_QC, ROLE_DATA_ANALYST, ROLE_FOCAL_PERSON,
 )
 import models  # Force import so db.create_all() sees ALL models
@@ -370,11 +371,33 @@ def departments():
             else:
                 try:
                     dept = Department.query.filter(func.lower(Department.name) == name.lower()).first()
+                    today = date.today()
+                    month_str = today.strftime("%Y-%m")
+
                     if dept:
+                        old_officer = dept.officer
                         dept.officer = officer
                         dept.status = "ACTIVE"
+                        if old_officer and old_officer != officer:
+                            # Log the change
+                            db.session.add(DepartmentOfficerHistory(
+                                department=dept.name,
+                                officer=officer,
+                                effective_from=today,
+                                effective_month=month_str,
+                                changed_by=current_user.username,
+                                note="Added via Add Department form",
+                            ))
                     else:
                         db.session.add(Department(name=name, officer=officer, status="ACTIVE"))
+                        db.session.add(DepartmentOfficerHistory(
+                            department=name,
+                            officer=officer,
+                            effective_from=today,
+                            effective_month=month_str,
+                            changed_by=current_user.username,
+                            note="Initial assignment",
+                        ))
                     db.session.commit()
                     flash(f"Department '{name}' saved.", "success")
                 except Exception as e:
@@ -382,21 +405,39 @@ def departments():
                     flash(f"Could not save department: {e}", "error")
             return redirect(url_for("main.departments"))
 
-        # ---------- UPDATE (new) ----------
+        # ---------- UPDATE (focal person change) ----------
         elif action == "update":
             name = request.form.get("name", "").strip()
             officer = request.form.get("officer", "").strip()
+            note = request.form.get("note", "").strip()
+
             if not (name and officer):
                 flash("Department name and new focal person are required.", "error")
             else:
                 try:
                     dept = Department.query.filter(func.lower(Department.name) == name.lower()).first()
+                    today = date.today()
+                    month_str = today.strftime("%Y-%m")
+
+                    old_officer = None
                     if dept:
+                        old_officer = dept.officer
                         dept.officer = officer
                         dept.status = "ACTIVE"
                     else:
-                        # Department was only in the hardcoded roster → create DB row
                         db.session.add(Department(name=name, officer=officer, status="ACTIVE"))
+
+                    # Log the change (skip if identical)
+                    if old_officer != officer:
+                        db.session.add(DepartmentOfficerHistory(
+                            department=name,
+                            officer=officer,
+                            effective_from=today,
+                            effective_month=month_str,
+                            changed_by=current_user.username,
+                            note=note or None,
+                        ))
+
                     db.session.commit()
                     flash(f"Focal person for '{name}' updated to {officer}.", "success")
                 except Exception as e:
@@ -420,9 +461,39 @@ def departments():
                 flash(f"Could not delete department: {e}", "error")
             return redirect(url_for("main.departments"))
 
+    # ---------- GET ----------
     roster = build_roster(Department.query.all())
-    rows = [{"name": d, "officer": (roster[d] or [""])[0]} for d in sorted(roster)]
-    return render_template("departments.html", rows=rows)
+
+    # Build a map of current focal person + "since" month (latest history row)
+    latest_history = {}
+    for h in (DepartmentOfficerHistory.query
+              .order_by(DepartmentOfficerHistory.effective_from.desc())
+              .all()):
+        if h.department not in latest_history:
+            latest_history[h.department] = h
+
+    rows = []
+    for d in sorted(roster):
+        officer = (roster[d] or [""])[0]
+        latest = latest_history.get(d)
+        since = latest.effective_month if latest and latest.officer == officer else ""
+        rows.append({
+            "name": d,
+            "officer": officer,
+            "since": since,
+        })
+
+    # Full history grouped by department
+    all_hist = (DepartmentOfficerHistory.query
+                .order_by(DepartmentOfficerHistory.effective_from.desc(),
+                          DepartmentOfficerHistory.id.desc())
+                .all())
+    history_by_dept = {}
+    for h in all_hist:
+        history_by_dept.setdefault(h.department, []).append(h)
+
+    return render_template("departments.html", rows=rows,
+                           history_by_dept=history_by_dept)
 
 
 @main_bp.route("/export")

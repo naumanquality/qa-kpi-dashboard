@@ -24,16 +24,23 @@
       <tr>
         <td>{{ loop.index }}</td>
         <td>{{ r.name }}</td>
-        <td>{{ r.officer }}</td>
         <td>
-          <!-- Update button opens modal -->
+          {{ r.officer }}
+          {% if r.since %}
+          <span style="display:inline-block; margin-left:6px; padding:1px 7px;
+                       background:#eef6fb; color:#1F497D; border-radius:10px;
+                       font-size:10.5px; font-weight:700;">
+            since {{ r.since }}
+          </span>
+          {% endif %}
+        </td>
+        <td>
           <button type="button"
                   onclick="openUpdateModal('{{ r.name | replace("'", "\\'") }}', '{{ r.officer | replace("'", "\\'") }}')"
                   style="background:#3498db; padding:4px 8px; font-size:11px; margin-right:4px;">
             ✏️ Update
           </button>
 
-          <!-- Delete button -->
           <form method="post" style="display:inline"
                 onsubmit="return confirm('Remove {{ r.name }}?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -50,11 +57,55 @@
   </div>
 </section>
 
+<!-- ===== FOCAL PERSON HISTORY ===== -->
+<section class="panel" style="margin-top:18px;">
+  <h2>🕒 Focal Person Change History</h2>
+  <p style="color:#64748b; font-size:12.5px; margin-top:-6px;">
+    Every focal-person update is logged with the date/month it took effect — so past officers remain traceable for data validation.
+  </p>
+
+  {% if history_by_dept %}
+    {% for dept, hist in history_by_dept.items() %}
+      <details style="margin-bottom:8px; border:1px solid #e2e8f0; border-radius:8px;
+                      padding:8px 12px; background:#fff;">
+        <summary style="cursor:pointer; font-weight:700; color:#1F497D;">
+          {{ dept }} <span style="color:#64748b; font-weight:500;">({{ hist|length }} record{{ 's' if hist|length != 1 else '' }})</span>
+        </summary>
+        <div class="scroll" style="margin-top:8px;">
+          <table>
+            <tr>
+              <th style="min-width:110px;">Effective From</th>
+              <th style="min-width:90px;">Month</th>
+              <th style="min-width:160px;">Focal Person</th>
+              <th style="min-width:110px;">Changed By</th>
+              <th style="min-width:200px;">Note</th>
+            </tr>
+            {% for h in hist %}
+            <tr>
+              <td>{{ h.effective_from }}</td>
+              <td><span style="padding:2px 8px; border-radius:10px; background:#eef6fb;
+                               color:#1F497D; font-size:11px; font-weight:700;">
+                {{ h.effective_month }}
+              </span></td>
+              <td>{{ h.officer }}</td>
+              <td>{{ h.changed_by or '—' }}</td>
+              <td>{{ h.note or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+      </details>
+    {% endfor %}
+  {% else %}
+    <p style="color:#94a3b8; font-size:13px;">No focal-person changes recorded yet.</p>
+  {% endif %}
+</section>
+
 <!-- UPDATE MODAL -->
 <div id="updateModal"
      style="display:none; position:fixed; top:0; left:0; width:100%; height:100%;
             background:rgba(0,0,0,0.5); z-index:9999; justify-content:center; align-items:center;">
-  <div style="background:white; padding:25px; border-radius:12px; width:90%; max-width:420px;">
+  <div style="background:white; padding:25px; border-radius:12px; width:90%; max-width:440px;">
     <h3 style="margin-top:0; color:var(--navy);">✏️ Update Focal Person</h3>
     <form method="post" id="updateForm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -68,10 +119,19 @@
                       margin-top:4px; background:#f8fafc; color:#64748b;">
       </div>
 
-      <div style="margin-bottom:14px;">
+      <div style="margin-bottom:10px;">
         <label style="font-weight:600; font-size:12px; color:#475569;">New Focal Person</label>
         <input name="officer" id="update_officer" required
                placeholder="e.g. Maj Asad"
+               style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; margin-top:4px;">
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="font-weight:600; font-size:12px; color:#475569;">
+          Note <span style="color:#94a3b8; font-weight:400;">(optional — reason for change)</span>
+        </label>
+        <input name="note" id="update_note"
+               placeholder="e.g. Posted out / Replaced due to transfer"
                style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; margin-top:4px;">
       </div>
 
@@ -89,6 +149,7 @@
     document.getElementById('update_name').value = deptName;
     document.getElementById('update_dept_display').value = deptName;
     document.getElementById('update_officer').value = currentOfficer || '';
+    document.getElementById('update_note').value = '';
     document.getElementById('updateModal').style.display = 'flex';
   }
 
